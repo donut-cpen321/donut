@@ -62,6 +62,12 @@ jest.mock("../../src/external/weather", () => ({
   getForecast: jest.fn(),
 }));
 
+jest.mock("../../src/users/users.service", () => ({
+  ...jest.requireActual<typeof import("../../src/users/users.service")>("../../src/users/users.service"),
+  // No default equipment, so creating or joining a game doesn't look any up in the database
+  getEquipment: jest.fn(() => Promise.resolve([])),
+}));
+
 const mockedFetchGame = jest.mocked(fetchGame);
 const mockedFetchGameDetails = jest.mocked(fetchGameDetails);
 const mockedFetchFeedGames = jest.mocked(fetchFeedGames);

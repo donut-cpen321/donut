@@ -1,6 +1,15 @@
 export default {
-  preset: "ts-jest",
   testEnvironment: "node",
+  transform: {
+    "^.+\\.tsx?$": [
+      "ts-jest",
+      {
+        // TS151002 asks for isolatedModules with module node16, but that mode leaves Prisma's dynamic import()
+        // unconverted, which Jest can't run; the full type-checking mode used here handles node16 fine
+        diagnostics: { ignoreCodes: [151002] },
+      },
+    ],
+  },
   moduleNameMapper: {
     "^(\\.{1,2}/.*)\\.js$": "$1",
   },
