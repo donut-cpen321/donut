@@ -1,9 +1,12 @@
 import request from "supertest";
 import { createApp } from "../../src/app";
 import { prisma } from "../../src/db";
-import { GameSource, GameStatus } from "../../src/generated/prisma/enums";
+import { errorBody } from "../../src/errors";
+import { Format, GameSource, GameStatus } from "../../src/generated/prisma/enums";
 import { startMatchmakingJob } from "../../src/jobs/matchmaking.job";
-import { runMatchmaking } from "../../src/matchmaking/matchmaking.service";
+import { claimMatch } from "../../src/matchmaking/matchmaking.repository";
+import { matchmakingErrors, runMatchmaking } from "../../src/matchmaking/matchmaking.service";
+import { saveRatingChanges } from "../../src/ranking/ratings.repository";
 import type { EventReader } from "../mock/sseReader";
 import { createTestUsers, deleteTestUsers, type TestUser } from "../realDb";
 import { StreamTestServer } from "../streamServer";
@@ -13,7 +16,9 @@ import { StreamTestServer } from "../streamServer";
 // stream, which the app follows while searching in case the match push never arrives. Every test gets two new
 // players and matches them itself (queueAndMatch), so the tests don't depend on each other or on the order they run
 // in. A run matches everyone queued, and its live pushes reach only streams in its own process, so every no-mock
-// test that runs matchmaking is in this file, where they run one at a time.
+// test that runs matchmaking or puts players in the queue is in this file, where they run one at a time: a run in
+// another worker would match the players a test here just queued. Joining and leaving the queue, and the database
+// steps that must roll back when they fail, are tested here too.
 process.env.JWT_SECRET = "test-jwt-secret";
 jest.setTimeout(60_000);
 
@@ -34,8 +39,12 @@ let users: TestUser[] = [];
 
 // Reykjavik: far from every other queued player, so the run can only match these two with each other
 const farAway = { format: "EITHER", latitude: 64.1466, longitude: -21.9426 };
+// Tristan da Cunha: for the queue tests, which don't run matchmaking
+const spot = { format: "SINGLES", latitude: -37.07, longitude: -12.31 };
 
 const auth = (index: number) => users.at(index)?.auth ?? "";
+const firstUser = () => (users as [TestUser])[0];
+const queued = (user: TestUser) => prisma.matchmakingRequest.count({ where: { userId: user.id } });
 
 const isPendingMatch = ({ gameSource, status }: GameBody) =>
   gameSource === GameSource.MATCHED && status === GameStatus.OPEN;
@@ -189,5 +198,115 @@ describe("Unmocked: matchmaking job", () => {
     expect(games).toHaveLength(1);
     expect(games[0]).toMatchObject({ format: "SINGLES", gameSource: GameSource.MATCHED, status: GameStatus.OPEN });
     expect(games[0]?.players.map(({ userId }) => userId).sort()).toEqual([...userIds].sort());
+  });
+});
+
+describe("Unmocked: POST, GET, DELETE /matchmaking and GET /matchmaking/nearby", () => {
+  // Input: player 1 joins the queue, looks it up, and looks for players nearby after player 2 joins at the same spot;
+  // then joins again
+  // Expected status code: 201, 200, 200, then 409
+  // Expected behavior: one queue entry is stored for player 1
+  // Expected output: the entry as sent, player 2 on the map, then ALREADY_IN_QUEUE
+  test("Queues a player once and shows the other players searching nearby", async () => {
+    const auth = users[0]?.auth ?? "";
+    const joined = await request(app).post("/matchmaking").set("Authorization", auth).send(spot);
+    const entry = await request(app).get("/matchmaking").set("Authorization", auth);
+    await request(app).post("/matchmaking").set("Authorization", users[1]?.auth ?? "").send(spot);
+    const nearby = await request(app).get("/matchmaking/nearby").set("Authorization", auth);
+    const again = await request(app).post("/matchmaking").set("Authorization", auth).send(spot);
+
+    expect(joined.status).toBe(201);
+    expect(joined.body.request).toMatchObject(spot);
+    expect(entry.status).toBe(200);
+    expect(entry.body.request).toMatchObject(spot);
+    expect(nearby.status).toBe(200);
+    expect(nearby.body.players).toHaveLength(1);
+    expect(again.status).toBe(409);
+    expect(again.body).toEqual(errorBody(matchmakingErrors.AlreadyQueued));
+    expect(await queued(firstUser())).toBe(1);
+  });
+
+  // Input: a queued player leaves, looks up the queue, and leaves again
+  // Expected status code: 204, 404, then 204
+  // Expected behavior: the entry is deleted; leaving when not queued does nothing
+  // Expected output: NOT_IN_QUEUE for the lookup
+  test("Takes a player out of the queue", async () => {
+    const auth = users[0]?.auth ?? "";
+    await request(app).post("/matchmaking").set("Authorization", auth).send(spot);
+
+    const left = await request(app).delete("/matchmaking").set("Authorization", auth);
+    const entry = await request(app).get("/matchmaking").set("Authorization", auth);
+    const again = await request(app).delete("/matchmaking").set("Authorization", auth);
+
+    expect(left.status).toBe(204);
+    expect(entry.status).toBe(404);
+    expect(entry.body).toEqual(errorBody(matchmakingErrors.NotQueued));
+    expect(again.status).toBe(204);
+    expect(await queued(firstUser())).toBe(0);
+  });
+});
+
+// Function claimMatch, saveRatingChanges
+describe("Unmocked: database steps that roll back", () => {
+  const userIds = () => users.map(({ id }) => id);
+  const matchGame = (courtId: number) => ({
+    format: Format.SINGLES,
+    status: GameStatus.OPEN,
+    startsAt: new Date(Date.now() + 60 * 60 * 1000),
+    gameSource: GameSource.MATCHED,
+    court: { connect: { id: courtId } },
+    players: { create: users.map(({ id }, index) => ({ team: index + 1, user: { connect: { id } } })) },
+  });
+
+  // Input: a match of two players, only one of whom is still queued
+  // Expected behavior: no game is made, and the player still queued stays queued
+  // Expected output: null
+  test("Doesn't claim a match when a player left the queue", async () => {
+    await request(app).post("/matchmaking").set("Authorization", users[0]?.auth ?? "").send(spot);
+    const court = await prisma.court.findFirstOrThrow({ select: { id: true } });
+
+    await expect(claimMatch(userIds(), matchGame(court.id))).resolves.toBeNull();
+    expect(await queued(firstUser())).toBe(1);
+    expect(await prisma.gameUser.count({ where: { userId: { in: userIds() } } })).toBe(0);
+  });
+
+  // Input: a match of two queued players whose game can't be created (its court doesn't exist)
+  // Expected behavior: the error is passed on, and both players are back in the queue
+  // Expected output: a rejected promise
+  test("Puts the players back in the queue when the game can't be created", async () => {
+    for (const user of users) {
+      await request(app).post("/matchmaking").set("Authorization", user.auth).send(spot);
+    }
+
+    await expect(claimMatch(userIds(), matchGame(2_000_000_000))).rejects.toThrow();
+    for (const user of users) {
+      expect(await queued(user)).toBe(1);
+    }
+  });
+
+  // Input: a rating change for a player who isn't in the game, after one for a player who is
+  // Expected behavior: the error names the player, and the first player's new rating is rolled back too
+  // Expected output: a rejected transaction; player 1 still rated 1500
+  test("Rolls back every rating when one can't be saved", async () => {
+    const [player, outsider] = users as [TestUser, TestUser];
+    const court = await prisma.court.findFirstOrThrow({ select: { id: true } });
+    const game = await prisma.game.create({
+      data: {
+        format: Format.SINGLES,
+        status: GameStatus.IN_PROGRESS,
+        startsAt: new Date(),
+        courtId: court.id,
+        gameSource: GameSource.SCHEDULED,
+        players: { create: [{ userId: player.id, team: 1 }] },
+      },
+    });
+    const changes = users.map(({ id }) => ({ userId: id, ratingBefore: 1500, ratingAfter: 1600 }));
+
+    await expect(prisma.$transaction((tx) => saveRatingChanges(tx, game.id, changes))).rejects.toThrow(
+      `Failed to save rating change for user ${outsider.id} in game ${game.id}`,
+    );
+    expect(await prisma.user.findUnique({ where: { id: player.id }, select: { rating: true } })).toEqual({
+      rating: 1500,
+    });
   });
 });
