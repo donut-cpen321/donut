@@ -85,6 +85,26 @@ wait_for_app_sign_in() {
   read -r
 }
 
+# The second player for the E2E tests that need one (matchmaking, friends): a test user in the backend's database,
+# made by backend/tests/e2e/partner.ts. Its token goes to the tests as the instrumentation argument partnerToken, and
+# the user is deleted, with every game and friendship it has, when this script exits.
+create_e2e_partner() {
+  command -v npx >/dev/null 2>&1 || die "npx not found: the E2E tests need Node to create their second player."
+  local out
+  out="$(cd "$ROOT/backend" && npx --no-install tsx tests/e2e/partner.ts create | tail -n 1)" || out=""
+  read -r E2E_PARTNER_ID E2E_PARTNER_TOKEN <<< "$out"
+  [[ -n "${E2E_PARTNER_ID:-}" && -n "${E2E_PARTNER_TOKEN:-}" ]] \
+    || die "Could not create the E2E partner (backend/tests/e2e/partner.ts). Is backend/.env set up?"
+  trap delete_e2e_partner EXIT
+  info "Created the E2E partner ($E2E_PARTNER_ID)."
+}
+
+delete_e2e_partner() {
+  (cd "$ROOT/backend" && npx --no-install tsx tests/e2e/partner.ts delete "$E2E_PARTNER_ID") >/dev/null \
+    && info "Deleted the E2E partner." \
+    || warn "Could not delete the E2E partner $E2E_PARTNER_ID: run 'npx tsx tests/e2e/partner.ts delete $E2E_PARTNER_ID' in backend/."
+}
+
 run_instrumented_tests() {
   local suite="$1"
   local subdir label
@@ -102,7 +122,7 @@ run_instrumented_tests() {
     exit 0
   fi
 
-  local app_id classes=() class_arg
+  local app_id classes=() class_arg runner_args=()
   app_id="$(application_id)"
   [[ -n "$app_id" ]] || die "Could not resolve applicationId from $APP_BUILD."
 
@@ -114,6 +134,12 @@ run_instrumented_tests() {
   wait_for_app_sign_in
   adb shell am force-stop "$app_id" >/dev/null 2>&1 || true
 
+  # After sign-in, so the partner gets the signed-in account's rating and the two can be matched
+  if [[ "$suite" == e2e ]]; then
+    create_e2e_partner
+    runner_args+=("-Pandroid.testInstrumentationRunnerArguments.partnerToken=$E2E_PARTNER_TOKEN")
+  fi
+
   for file in "${TEST_FILES[@]}"; do
     classes+=("$(kotlin_test_class "$file")")
   done
@@ -123,7 +149,8 @@ run_instrumented_tests() {
   (
     cd "$FRONTEND_DIR"
     ./gradlew "$GRADLE_TASK" \
-      -Pandroid.testInstrumentationRunnerArguments.class="$class_arg"
+      -Pandroid.testInstrumentationRunnerArguments.class="$class_arg" \
+      ${runner_args[@]+"${runner_args[@]}"}
   )
   info "Frontend ${label} tests finished."
 }

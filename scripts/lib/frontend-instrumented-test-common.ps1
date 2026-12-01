@@ -108,6 +108,40 @@ function Wait-ForAppSignIn {
     [void](Read-Host)
 }
 
+# The second player for the E2E tests that need one (matchmaking, friends): a test user in the backend's database,
+# made by backend\tests\e2e\partner.ts. Its token goes to the tests as the instrumentation argument partnerToken.
+function New-E2EPartner {
+    if (-not (Get-Command npx -ErrorAction SilentlyContinue)) {
+        Die "npx not found: the E2E tests need Node to create their second player."
+    }
+    Push-Location (Join-Path $Root 'backend')
+    try {
+        $out = & npx --no-install tsx tests/e2e/partner.ts create
+    }
+    finally {
+        Pop-Location
+    }
+    $parts = @("$($out | Select-Object -Last 1)".Trim() -split ' ')
+    if ($LASTEXITCODE -ne 0 -or $parts.Count -ne 2) {
+        Die "Could not create the E2E partner (backend\tests\e2e\partner.ts). Is backend\.env set up?"
+    }
+    Info "Created the E2E partner ($($parts[0]))."
+    return @{ Id = $parts[0]; Token = $parts[1] }
+}
+
+# Deletes the partner with every game and friendship it has
+function Remove-E2EPartner($partnerId) {
+    Push-Location (Join-Path $Root 'backend')
+    try {
+        & npx --no-install tsx tests/e2e/partner.ts delete $partnerId | Out-Null
+        if ($LASTEXITCODE -eq 0) { Info "Deleted the E2E partner." }
+        else { Warn "Could not delete the E2E partner ${partnerId}: run 'npx tsx tests/e2e/partner.ts delete $partnerId' in backend\." }
+    }
+    finally {
+        Pop-Location
+    }
+}
+
 function Run-InstrumentedTests($suite) {
     $subdir = $null
     $label = $null
@@ -150,14 +184,25 @@ function Run-InstrumentedTests($suite) {
     }
     $classArg = $classes -join ','
 
+    # After sign-in, so the partner gets the signed-in account's rating and the two can be matched
+    $partner = $null
+    $runnerArgs = @()
+    if ($suite -eq 'e2e') {
+        $partner = New-E2EPartner
+        $runnerArgs += "-Pandroid.testInstrumentationRunnerArguments.partnerToken=$($partner.Token)"
+    }
+
     Info "Running frontend ${label} tests (${classArg}) ..."
+    $exitCode = 1
     Push-Location $FrontendDir
     try {
-        & .\gradlew.bat $script:GradleTask "-Pandroid.testInstrumentationRunnerArguments.class=$classArg"
-        if ($LASTEXITCODE -ne 0) { Die "Frontend ${label} tests failed." }
+        & .\gradlew.bat $script:GradleTask "-Pandroid.testInstrumentationRunnerArguments.class=$classArg" @runnerArgs
+        $exitCode = $LASTEXITCODE
     }
     finally {
         Pop-Location
+        if ($partner) { Remove-E2EPartner $partner.Id }
     }
+    if ($exitCode -ne 0) { Die "Frontend ${label} tests failed." }
     Info "Frontend ${label} tests finished."
 }
