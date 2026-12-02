@@ -6,6 +6,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,6 +15,12 @@ import com.donut.app.e2esupport.AppDriver
 import com.donut.app.e2esupport.AppDriver.Companion.button
 import com.donut.app.e2esupport.Backend
 import com.donut.app.e2esupport.BackendUser
+import com.donut.app.e2esupport.confirmScore
+import com.donut.app.e2esupport.courts
+import com.donut.app.e2esupport.joinGame
+import com.donut.app.e2esupport.reportScore
+import com.donut.app.e2esupport.scheduleGame
+import com.donut.app.e2esupport.startGame
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,14 +29,16 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Duration
+import java.time.Instant
 
 /**
- * End-to-end test of adding and removing a friend: Use Case 30 (accept a friend request), Use Case 33 (view friends)
- * and Use Case 32 (remove a friend). It runs the whole app against the real backend at API_BASE_URL, with no mocks.
+ * End-to-end test of every Friends use case: 29 (send a friend request), 30 (accept one), 31 (decline one), 32 (remove
+ * a friend) and 33 (view friends). It runs the whole app against the real backend at API_BASE_URL, with no mocks.
  *
- * The other side of a friendship needs a second player, and the device has one, so a test user (the partner) sends
- * its requests through the backend's API. See [Backend] for how the partner is made. The app only sends requests from
- * a finished game's summary, so here the partner sends the request and the user accepts it in the app.
+ * The other side of a friendship needs a second player, and the device has one, so a test user (the partner) acts
+ * through the backend's API. See [Backend] for how the partner is made. The app only sends requests from a finished
+ * game's summary, so the send test first plays two games against the partner through the API.
  *
  * Before running it:
  * - start the backend and its database (`docker compose up -d` in the repository root)
@@ -93,6 +102,58 @@ class FriendsE2ETest {
         assertFalse(partner.id in me.incomingRequestIds())
     }
 
+    // Use Case 31: the user declines a request, and no friendship is made for either of them
+    @Test
+    fun declineFriendRequest_removesItWithoutAddingAFriend() {
+        openFriendsTab()
+        partner.sendFriendRequest(me.id)
+        app.waitForText("Wants to be your friend")
+
+        composeRule.onNode(hasContentDescription("Decline ${partner.name}")).performScrollTo().performClick()
+
+        app.waitForTextGone(partner.name)
+        assertFalse(partner.id in me.incomingRequestIds())
+        assertFalse(me.id in partner.outgoingRequestIds())
+        assertFalse(partner.id in me.friendIds())
+    }
+
+    // Use Case 29: after playing the partner, the user sends them a request from the match summary. The app only
+    // sends requests from there. The two play twice, once won by each, so their ratings end about where they started
+    @Test
+    fun sendFriendRequest_fromAMatchSummary() {
+        playGameAgainstPartner(partnerWins = true)
+        playGameAgainstPartner(partnerWins = false)
+
+        // Profile, then History, then the most recent game against the partner
+        app.openTab("Profile")
+        app.waitFor(historyTab)
+        composeRule.onNode(historyTab).performClick()
+        // Reloads the history, with the header's refresh button, or the empty list's if it loaded before the games
+        val refresh = hasContentDescription("Refresh Match History") or button("Refresh")
+        app.waitFor(refresh)
+        composeRule.onAllNodes(refresh).onFirst().performClick()
+        app.scrollToAndTap("vs ${partner.name}")
+        app.waitForText("Match summary")
+
+        composeRule.onNode(button("Add friend")).performScrollTo().performClick()
+        app.waitForText("Requested")
+        assertTrue("The partner got no request", me.id in partner.incomingRequestIds())
+    }
+
+    // Plays a singles game through the API: the partner schedules it, the user joins, the partner starts it and
+    // reports a 6-3 set, and the user confirms it, which completes it
+    private fun playGameAgainstPartner(partnerWins: Boolean) {
+        val startsAt = Instant.now().plus(Duration.ofHours(2))
+        val gameId = partner.scheduleGame("SINGLES", startsAt, partner.courts().first().getInt("id")).getString("id")
+        me.joinGame(gameId, team = 2)
+        partner.startGame(gameId)
+        // The partner is on team 1
+        val sets = listOf(if (partnerWins) WON_SET else WON_SET.second to WON_SET.first)
+        partner.reportScore(gameId, sets)
+        me.confirmScore(gameId, sets)
+        assertEquals("COMPLETED", me.game(gameId).getString("status"))
+    }
+
     // The partner withdraws the request before the user answers: it leaves the list and no friendship is made
     @Test
     fun withdrawnFriendRequest_disappearsWithoutAddingAFriend() {
@@ -119,6 +180,9 @@ class FriendsE2ETest {
 
     private companion object {
         const val NO_CONTENT = 204
+        val WON_SET = 6 to 3
+
+        val historyTab = hasText("History") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
 
         // The Friends tab under the profile header, not the friend count next to it
         val friendsTab = hasText("Friends") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)

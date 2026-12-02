@@ -21,6 +21,7 @@ import com.donut.app.core.network.dto.UpdateEquipmentRequestDto
 import com.donut.app.core.network.dto.UserMeDto
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -48,7 +49,9 @@ class FakeFriendsRepository : FriendsRepository {
     }
 
     override suspend fun removeFriend(session: AuthSession, userId: String): Result<Unit> {
+        // Like the backend: removes a friend, or a request in either direction
         friendsList.removeAll { it.userId == userId }
+        requestsList.removeAll { it.userId == userId }
         return Result.success(Unit)
     }
 
@@ -243,6 +246,18 @@ class ProfileViewModelTest {
         val preferred = viewModel.uiState.value.preferredCourts
         assertEquals(0, preferred.size)
         assertEquals("Preferred court removed", viewModel.uiState.value.successMessage)
+    }
+
+    @Test
+    fun testDeclineFriendRequest() {
+        val session = createDummySession(User("Alice", "access", "refresh"))
+
+        viewModel.declineFriendRequest(session, "req1")
+
+        assertTrue(repository.requestsList.none { it.userId == "req1" })
+        assertTrue(repository.friendsList.none { it.userId == "req1" })
+        assertEquals("Friend request declined", viewModel.uiState.value.successMessage)
+        assertFalse(viewModel.uiState.value.isActionInProgress)
     }
 
     @Test

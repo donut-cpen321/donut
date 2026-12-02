@@ -129,6 +129,7 @@ private fun LazyListScope.friendRequestsSection(
             request = request,
             isActionInProgress = uiState.isActionInProgress,
             onAccept = { actions.onAcceptRequest(request.userId) },
+            onDecline = { actions.onDeclineRequest(request.userId) },
         )
     }
 }
@@ -178,12 +179,24 @@ private fun FriendRequestRow(
     request: FriendRequestDto,
     isActionInProgress: Boolean,
     onAccept: () -> Unit,
+    onDecline: () -> Unit,
 ) {
     PersonRow(
         name = request.displayName,
         avatarUrl = request.avatarUrl,
         supportingContent = { PersonSubtitle(username = request.username) { MutedLine("Wants to be your friend") } },
     ) {
+        OutlinedButton(
+            onClick = onDecline,
+            enabled = !isActionInProgress,
+            modifier = Modifier
+                .padding(end = 8.dp)
+                .height(SmallButtonHeight)
+                .semantics { contentDescription = "Decline ${request.displayName}" },
+            contentPadding = PaddingValues(horizontal = 12.dp),
+        ) {
+            Text("Decline")
+        }
         Button(
             onClick = onAccept,
             enabled = !isActionInProgress,
