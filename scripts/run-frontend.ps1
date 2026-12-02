@@ -30,7 +30,21 @@ function Die($msg)  { Write-Host "ERROR: $msg" -ForegroundColor Red; exit 1 }
 # Prerequisites
 # ---------------------------------------------------------------------------
 
-if (-not (Get-Command java -ErrorAction SilentlyContinue))  { Die "Java not found." }
+# Without java on PATH, use JAVA_HOME, else the JDK bundled with Android Studio (what it builds with itself).
+# gradlew.bat reads JAVA_HOME, and the E2E/NFR runners call gradlew after this script in the same session.
+if (-not (Get-Command java -ErrorAction SilentlyContinue)) {
+    $javaHomes = @()
+    if ($env:JAVA_HOME) { $javaHomes += $env:JAVA_HOME }
+    $javaHomes += @(
+        "$env:ProgramFiles\Android\Android Studio\jbr",
+        "$env:LOCALAPPDATA\Programs\Android Studio\jbr"
+    )
+    $javaHome = $javaHomes | Where-Object { Test-Path (Join-Path $_ 'bin\java.exe') } | Select-Object -First 1
+    if (-not $javaHome) { Die "Java not found. Install Android Studio, or set JAVA_HOME to a JDK." }
+    $env:JAVA_HOME = $javaHome
+    $env:Path = "$javaHome\bin;$($env:Path)"
+    Info "Using Java from $javaHome"
+}
 
 if (-not (Test-Path (Join-Path $FrontendDir 'local.properties'))) { Die "Missing $FrontendDir\local.properties." }
 
