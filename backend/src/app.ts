@@ -8,6 +8,7 @@ import { leaderboardRouter, statsRouter } from "./ranking/ranking.controller";
 import { tournamentsRouter } from "./tournaments/tournaments.controller";
 import { AppError, commonErrors, errorHandler } from "./errors";
 import { registerLiveUpdates } from "./live/live";
+import { gameListEventsRouter } from "./live/live.controller";
 
 export function createApp(): Express {
   // Pushes announced changes to the clients watching them
@@ -19,6 +20,7 @@ export function createApp(): Express {
 
   app.use("/user", usersRouter);
 
+  app.use("/games", gameListEventsRouter);
   app.use("/games", gamesRouter);
 
   app.use("/friends", friendsRouter);
