@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Format } from "../generated/prisma/enums";
-import { courtIdSchema, startsAtSchema } from "../games/games.schemas";
+import { courtIdSchema, startsAtSchema } from "../validation";
 
 export const TOURNAMENT_NAME_MAX_LENGTH = 50;
 

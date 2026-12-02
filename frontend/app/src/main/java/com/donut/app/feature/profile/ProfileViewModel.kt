@@ -253,6 +253,15 @@ class ProfileViewModel(
     }
 
     fun removeFriend(session: AuthSession, userId: String) {
+        deleteFriendship(session, userId, successMessage = "Friend removed")
+    }
+
+    fun declineFriendRequest(session: AuthSession, userId: String) {
+        deleteFriendship(session, userId, successMessage = "Friend request declined")
+    }
+
+    // Removing a friend and declining a request both delete the friendship in the backend
+    private fun deleteFriendship(session: AuthSession, userId: String, successMessage: String) {
         viewModelScope.launch(ioDispatcher) {
             _uiState.update { it.copy(isActionInProgress = true, errorMessage = null) }
             val result = repository.removeFriend(session, userId)
@@ -260,7 +269,7 @@ class ProfileViewModel(
                 _uiState.update {
                     it.copy(
                         isActionInProgress = false,
-                        successMessage = "Friend removed",
+                        successMessage = successMessage,
                     )
                 }
                 // No reload: the friends page's event stream pushes the new list

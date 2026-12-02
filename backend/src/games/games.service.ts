@@ -39,7 +39,7 @@ import {
   type RoundScores,
 } from "./games.schemas";
 import { gameChanged } from "../events/changes";
-import { anyoneWatchingPlayers } from "../events/watchers";
+import { anyoneWatchingPlayers } from "../events/eventStreams";
 
 export const gameErrors = {
   NotFound: { status: 404, code: "GAME_NOT_FOUND", message: "Game not found" },

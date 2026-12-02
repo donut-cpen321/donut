@@ -28,6 +28,7 @@
 | Nov 20, 2026 | 3.1, 3.2, 3.3, 3.4, 3.5, 3.7, 4.1, 4.3, 4.6, 4.7 | Every feature that was not yet built is now implemented, so the notes saying so are removed. Removed the live score feature, its use cases and its non-functional requirement: players report the score once after the game. Added a fifth formal use case, Join a scheduled match. |
 | Nov 20, 2026 | 3.1, 3.2, 3.3, 3.4, 3.5, 4.1, 4.3, 4.5, 4.6 | Removed Google Calendar and Edit profile (not built). Failure scenarios say what the user sees. Added `GET /user/:userId/photo`. Diagrams matched to the code, plus a Join a scheduled match diagram. Check-in replaced by "Start now" (Use Case 2, Start a scheduled match); players opt out by leaving or cancelling. Courts moved out of Users into their own component. Restored the score confirmation and `GET /matchmaking/events` text lost in a merge. |
 | Nov 20, 2026 | 3.1, 3.2, 3.4, 4.1, 4.2 | Equipment tracking: players choose the equipment they use in a game (`PUT /games/equipment`, use case 38), starting with their default items, and each item counts the games and hours it was used. |
+| Dec 1, 2026 | 3.2–3.5, 3.7, 4.1, 4.5–4.7, 5 | CP3 feedback. Split *Submit final score* and *Confirm final score* into separate use cases (19 and 20; later use cases move up by one), and Use Case 3 is now *Confirm final score*. The use case diagram links every use case that sends a Firebase notification to Firebase. The formal use cases no longer name APIs, status codes or implementation details. Each NFR number is justified. Added the Live updates and Change events components. The dependency diagram has no interface labels and no two-way arrows, since the backend's import cycles were removed. Updated every diagram in its existing style, with no nested blocks in the sequence diagrams. 4.7 says how each NFR is checked automatically, and the new section 5 says how they were tested. |
 
 ---
 
@@ -60,19 +61,19 @@ Supporting features: **friends** (requests, friends list, adding players from a 
 
 **Project scope requirements:**
 - **External API**: Google Maps (picking courts), Google Places (picking where to play), OpenWeather (feed forecasts).
-- **External event**: match notifications, game invites and requests to confirm a score through Firebase Cloud Messaging.
+- **External event**: match notifications (found, accepted, cancelled), game invites and requests to confirm a score, through Firebase Cloud Messaging.
 - **Our own computation**: the matching algorithm, ELO with margin of victory, and the tournament draw (rating-based seeding, balanced doubles teams, moving winners through the bracket).
 
 ### **3.2. Use Case Diagram**
 ![Use case diagram](images/use_case_diagram.png)
 
-Use cases are numbered as in §3.4. The User takes part in every use case of each group it is joined to. External services support use cases but never start one. Steps the system does alone are not use cases (see §3.4).
+Use cases are numbered as in §3.4. The User takes part in every use case of each group it is joined to. Each external service is linked to the use cases it supports, and every use case that sends a Firebase notification is linked to Firebase Cloud Messaging. External services never start a use case. Steps the system does alone are not use cases (see §3.4).
 
 ### **3.3. Actors Description**
 1. **User**: a tennis player who signs in with Google, joins or is matched into games, and reports scores. Every player in a game has the same permissions on it.
 2. **Google Sign-In**: authenticates players.
 3. **Google Maps Platform**: shows a matched game's court on a map, and Places looks up where a player wants to play.
-4. **Firebase Cloud Messaging**: delivers match notifications and game invites.
+4. **Firebase Cloud Messaging**: delivers match notifications, game invites and requests to confirm a score.
 5. **OpenWeather**: supplies forecasts for the feed.
 
 ### **3.4. Use Case Description**
@@ -103,38 +104,39 @@ Each use case is one goal of one user, named with an active verb. The numbers ma
 18. **Start a scheduled match**: At the court, a player of a booked game taps "Start now" to start it for everyone, so its score can be reported.
 
 - Feature 4: ELO ranking and history
-19. **Submit final score**: A player reports the final score and every other player confirms it, or suggests a correction that everyone confirms again. Once everyone agrees, every player sees the match summary with their rating change. A tournament match is scored the same way.
-20. **View match summary**: The user views a finished game's score and each player's rating before and after.
-21. **View match history**: The user views their finished games, most recent first.
-22. **View leaderboard**: The user views players ranked by rating, with their own rank.
-23. **View player stats**: The user views a player's ELO over time, match, set and game totals, and results against opponents of different ratings.
+19. **Submit final score**: A player of a started game reports each set's score. The other players are asked to confirm it. A player can also submit a correction, which replaces the score waiting.
+20. **Confirm final score**: A player agrees with the score waiting. When the last player confirms, the game is final, every player's rating changes, and each player can see the match summary. A tournament match is scored the same way.
+21. **View match summary**: The user views a finished game's score and each player's rating before and after.
+22. **View match history**: The user views their finished games, most recent first.
+23. **View leaderboard**: The user views players ranked by rating, with their own rank.
+24. **View player stats**: The user views a player's ELO over time, match, set and game totals, and results against opponents of different ratings.
 
 - Feature 5: Tournaments
-24. **Create a tournament**: The user creates a tournament with a name, format, court and start time, and is registered as its first player.
-25. **Register for a tournament**: The user registers from the feed until it is full (8 players in singles, 16 in doubles) or starts. The registration that fills it triggers the bracket draw (see *System steps* below).
-26. **Leave a tournament**: The user leaves during registration. The creator can't leave but can cancel it.
-27. **Cancel a tournament**: The creator cancels a tournament that is still in registration.
-28. **View a tournament bracket**: The user views the bracket and opens each match, which is played like any game (use cases 18 and 19).
+25. **Create a tournament**: The user creates a tournament with a name, format, court and start time, and is registered as its first player.
+26. **Register for a tournament**: The user registers from the feed until it is full (8 players in singles, 16 in doubles) or starts. The registration that fills it triggers the bracket draw (see *System steps* below).
+27. **Leave a tournament**: The user leaves during registration. The creator can't leave but can cancel it.
+28. **Cancel a tournament**: The creator cancels a tournament that is still in registration.
+29. **View a tournament bracket**: The user views the bracket and opens each match, which is played like any game (use cases 18 to 20).
 
 - Feature 6: Friends
-29. **Send a friend request**: The user asks another player to be friends, including from a match summary.
-30. **Accept a friend request**: The user accepts a request they received.
-31. **Decline a friend request**: The user declines a request they received.
-32. **Remove a friend**: The user removes a friend from their friends list.
-33. **View friends**: The user views their friends and the game each one is playing.
+30. **Send a friend request**: The user asks a player they played with to be friends, from the match summary.
+31. **Accept a friend request**: The user accepts a request they received.
+32. **Decline a friend request**: The user declines a request they received.
+33. **Remove a friend**: The user removes a friend from their friends list.
+34. **View friends**: The user views their friends and the game each one is playing.
 
 - Feature 7: Equipment
-34. **View equipment**: The user views their rackets, balls and shoes, with maintenance dates and how many games and hours each was used.
-35. **Add equipment**: The user adds an item and can make it their default.
-36. **Update equipment**: The user changes an item's name, default status or maintenance date.
-37. **Remove equipment**: The user retires an item.
-38. **Choose equipment for a game**: The user picks which of their items they use in a game; their default items are picked for them when they create or join it.
+35. **View equipment**: The user views their rackets, balls and shoes, with maintenance dates and how many games and hours each was used.
+36. **Add equipment**: The user adds an item and can make it their default.
+37. **Update equipment**: The user changes an item's name, default status or maintenance date.
+38. **Remove equipment**: The user retires an item.
+39. **Choose equipment for a game**: The user picks which of their items they use in a game; their default items are picked for them when they create or join it.
 
 **System steps (not use cases).** The user does not do these directly, so they are not in the diagram:
 - *Matchmaking* (part of use case 5): every 10 seconds, the system groups queued players who want a compatible format, are within 10 km of each other and have close ratings, books a game one hour later at a court near them and notifies everyone.
 - *Cancelling unanswered matches* (part of use cases 8 and 9): if anyone declines, or not everyone has accepted 30 minutes before the start, the system cancels the match for everyone.
-- *ELO change calculation and leaderboard update* (part of use case 19): the system calculates each player's rating change and applies it to the leaderboard.
-- *Bracket draw* (part of use case 25): when a tournament fills, the system forms the teams (in doubles, strongest with weakest), seeds them by rating, draws the bracket (1 v 8, 4 v 5, 3 v 6, 2 v 7) and books the quarterfinals. Each confirmed score moves the winner on, books the next match once both teams are known (semifinals one hour after the start, the final two hours after), and the final completes the tournament.
+- *ELO change calculation and leaderboard update* (part of use case 20): the system calculates each player's rating change and applies it to the leaderboard.
+- *Bracket draw* (part of use case 26): when a tournament fills, the system forms the teams (in doubles, strongest with weakest), seeds them by rating, draws the bracket (1 v 8, 4 v 5, 3 v 6, 2 v 7) and books the quarterfinals. Each confirmed score moves the winner on, books the next match once both teams are known (semifinals one hour after the start, the final two hours after), and the final completes the tournament.
 
 ### **3.5. Formal Use Case Specifications (5 Most Major Use Cases)**
 <a name="uc1"></a>
@@ -145,26 +147,26 @@ Each use case is one goal of one user, named with an active verb. The numbers ma
 
 **Primary actor(s)**: User
 
-**Preconditions**: The user is signed in and has no matched game waiting for answers or booked.
+**Preconditions**: The user is signed in and has no match waiting for answers or booked.
 
 **Postconditions**: A proposed game exists one hour from when the match was found, at a court near the players, with every matched player in it and out of the queue.
 
 **Main success scenario**:
 1. The user opens the Matchmaking tab and picks a format (singles, doubles or either).
 2. The user picks where to play: their current location, or an address.
-3. The user taps "Find a match". The system adds them to the queue and shows that it is searching.
+3. The user taps "Find a match". The system adds them to the queue and the app shows that it is searching.
 4. Every 10 seconds, the system takes the longest-waiting players first and groups each with the closest-rated players within 10 km (2 players for singles, 4 for doubles). Ratings in a group must be within 200 points for singles and 400 for doubles.
-5. The system creates a proposed game one hour from now, at the most-preferred court within 10 km of every player, or else the court nearest the middle of them. In doubles, the highest- and lowest-rated players play the middle two.
-6. The system notifies every player through Firebase Cloud Messaging, and pushes the game to each player's live games stream (`GET /games/feed/events`), which the app follows while searching.
+5. The system proposes a game one hour from now, at the most-preferred court within 10 km of every player, or else the court nearest the middle of them. In doubles, the highest- and lowest-rated players play the middle two.
+6. The system notifies every player through Firebase Cloud Messaging, and the app of each player who is still searching shows the match.
 7. The user sees the match with its court, time and players, and can accept or decline.
 
 **Failure scenario(s)**:
-- 3a. The user is already in the queue: the system rejects the request (`409`) and the app shows the existing search.
-- 3b. The user already has a matched game waiting for answers, or booked: the system rejects the request (`403`) and the app shows "Already has a match".
+- 3a. The user is already searching: the app shows the existing search.
+- 3b. The user already has a match waiting for answers, or booked: the app shows "Already has a match".
 - 3c. The server can't be reached: the app shows an error and the user can retry.
-- 4a. No compatible players are queued: the user stays in the queue and the system tries again every 10 seconds.
+- 4a. No compatible players are searching: the user stays in the queue and the system tries again every 10 seconds.
 - 4b. The user leaves the queue first: they are removed and no game is proposed.
-- 6a. A player's device can't receive the notification, or it arrives late: the app still shows the match from the live games stream, and the game is in "My games".
+- 6a. A player's device doesn't get the notification, or gets it late: the app still shows the match while it is open, and the game is in "My games".
 
 <a name="uc2"></a>
 
@@ -181,41 +183,39 @@ Each use case is one goal of one user, named with an active verb. The numbers ma
 1. The user opens the game from "My games" and taps "Start now".
 2. The app asks "Start this game now?", and the user confirms.
 3. The system marks the game in progress and moves its start time to now.
-4. Every player with the game open sees it in progress, with "Report final score" (Use Case 3).
+4. Every player with the game open sees it in progress, with "Report final score".
 
 **Failure scenario(s)**:
 - 1a. A player can't make it: 30 minutes or more before the start, they tap "Leave game" and their spot reopens on the feed (scheduled games only). Any time before the game ends, they can tap "Cancel game" to cancel it for everyone. Tournament games can't be left or cancelled.
 - 1b. The game isn't booked yet (a free spot, or a match waiting for answers): "Start now" isn't shown.
-- 3a. Another player started it first, or it was cancelled meanwhile: the system rejects the request (`409`), and the app shows the error and the game's current state.
+- 3a. Another player started it first, or it was cancelled meanwhile: the app shows the error and the game's current state.
 - 3b. The server can't be reached: the app shows an error and the user can retry.
 
 <a name="uc3"></a>
 
-#### Use Case 3: Submit final score
-**Description**: A player reports the final score, and every other player confirms it. Once everyone agrees, the system decides the winner, updates every player's rating and shows the match summary.
+#### Use Case 3: Confirm final score
+**Description**: Another player submitted the final score (use case 19), and the user confirms it. When the last player confirms, the system decides the winner, updates every player's rating and shows the match summary.
 
-**Primary actor(s)**: User (the player reporting), other players (confirming)
+**Primary actor(s)**: User (a player confirming)
 
-**Preconditions**: The user is signed in and is a player in a game that has started (Use Case 2) and has no final score.
+**Preconditions**: The user is signed in and is a player in a started game. Another player submitted its score, and the user hasn't confirmed it yet.
 
-**Postconditions**: Every player agreed with the score, the game is completed, its score can't change, every player's rating is updated, and the match summary shows each rating before and after.
+**Postconditions**: The user's agreement is recorded. If they were the last to confirm, the game is completed, its score can't change, every player's rating is updated, and the match summary shows each rating before and after.
 
 **Main success scenario**:
-1. The user opens the game and taps "Report final score".
-2. The user enters each set's score and submits.
-3. The system validates the score and saves it as waiting for confirmation, with only the user agreeing. Every player with the game open sees it live, with who reported it and who has confirmed, and the other players get a push asking them to confirm it.
-4. Each other player opens the game from the push or the app, checks the score and taps "Confirm score". The system records their agreement, and everyone sees it live.
-5. When the last player confirms, the system decides the winner (the side that won more sets) and calculates each player's rating change with ELO and margin of victory (§7 of the Product Design). In doubles, a team is rated by its average, and each player gets half the team's change.
-6. In the same transaction as the last confirmation, the system saves the score and the new ratings, records each player's rating before and after, and marks the game completed. For a tournament game, it also moves the winner on through the bracket.
-7. The game shows its final score, and each player can open the match summary from their match history.
+1. The user gets a notification asking them to confirm the score, and opens the game from it or from the app.
+2. The user checks the score and taps "Confirm score".
+3. The system records the user's agreement, and every player with the game open sees who has confirmed.
+4. When the last player confirms, the system decides the winner (the side that won more sets) and calculates each player's rating change with ELO and margin of victory (§7 of the Product Design). In doubles, a team is rated by its average, and each player gets half the team's change.
+5. The system saves the score and the new ratings together, records each player's rating before and after, and completes the game. For a tournament game, the winner moves on in the bracket.
+6. The game shows its final score, and each player can open the match summary from their match history.
 
 **Failure scenario(s)**:
-- 1a. The final score was already confirmed by everyone: the system rejects it (`409`) and the game shows its final score.
-- 3a. There are no sets, a set score isn't a non-negative whole number, a set is tied, a set past 6 games isn't won by 2 games (or 7–6), or both sides won the same number of sets: the system rejects it (`400`) and the user corrects the score.
-- 4a. A player disagrees and taps "Suggest a correction": their score replaces the one waiting, every other player's agreement is reset, and the scenario continues at step 3 with them as the reporter. The reporter can change their own score the same way.
-- 4b. The score changed after the player opened it (another player corrected it): the system rejects the confirmation (`409`), the dialog closes, and the player sees the new score to confirm.
-- 6a. A team isn't full: the system rejects it (`409`), the app shows "Game does not have full teams", and the score keeps waiting.
-- 6b. Saving fails, for example on a deadlock when two games sharing a player finish at once: nothing is saved (`409`), and the player can confirm again.
+- 2a. The user disagrees and taps "Suggest a correction": their score replaces the one waiting, everyone else's confirmations are cleared, and the other players confirm the new score.
+- 3a. The score changed after the user opened it (another player corrected it): the confirmation is refused, and the user sees the new score to confirm.
+- 3b. The server can't be reached: the app shows an error and the user can retry.
+- 5a. A team isn't full: the app shows "Game does not have full teams", and the score keeps waiting.
+- 5b. Saving fails, for example when two games that share a player finish at once: nothing is saved, and the user can confirm again.
 
 <a name="uc4"></a>
 
@@ -233,13 +233,13 @@ Each use case is one goal of one user, named with an active verb. The numbers ma
 2. The user picks the format and the start date and time.
 3. The user opens the court picker and taps a court in the list.
 4. The user submits the form.
-5. The system validates the game and creates it with the user on team 1.
+5. The system checks the game and creates it with the user on team 1.
 6. The app shows the new game, and it appears in the feed with its forecast.
 
 **Failure scenario(s)**:
-- 2a. The start time isn't in the future: the app asks for a start time in the future, and the server rejects it too (`400`).
+- 2a. The start time isn't in the future: the app asks for a start time in the future.
 - 3a. The courts can't be loaded: the court picker shows an error with a retry button.
-- 5a. The court doesn't exist: the server rejects the game (`404`), and the app shows "Court not found" and keeps the form filled in.
+- 5a. The court no longer exists: the app shows "Court not found" and keeps the form filled in.
 - 5b. The server can't be reached: the app shows an error and keeps the form filled in.
 - 6a. The forecast can't be loaded: the feed shows the game without one.
 
@@ -258,14 +258,14 @@ Each use case is one goal of one user, named with an active verb. The numbers ma
 1. The user opens the Games tab and sees the feed of open games, each with its players and ratings, format, court and forecast. Alternatively, the user taps a friend's invite notification, which opens the game.
 2. The user opens a game and picks a team that has a free spot.
 3. The user taps "Join".
-4. The system checks that the game is open, scheduled and hasn't started, and that the team has a free spot. It adds the user to the team under the game's row lock.
+4. The system checks that the game is open and hasn't started, and that the team has a free spot, and adds the user to the team.
 5. If the user took the last free spot, the system books the game.
 6. The app shows the game with the user on their team, and it appears in "My games".
 
 **Failure scenario(s)**:
 - 1a. The invited game is no longer open: the game screen shows its current state and the user can't join.
-- 4a. The game is full, already started or closed: the system rejects the request (`409`) and the app shows an error.
-- 4b. Two players take the last spot at the same time: the row lock lets one join, and the other is rejected (`409`) and sees "Team is full".
+- 4a. The game is full, already started or closed: the app shows an error.
+- 4b. Two players take the last spot at the same time: one joins, and the other sees "Team is full".
 - 4c. The server can't be reached: the app shows an error and the user can retry.
 
 ### **3.6. Screen Mock-ups**
@@ -276,20 +276,30 @@ Not included. The formal use cases describe each screen.
 
 1. **API response time**
     - **Description**: 95% of REST requests (feed, create, join, accept, score) respond within 500 ms with 50 concurrent users.
-    - **Justification**: Players open the app right before playing, often on mobile data, so 500 ms leaves room for the network within the 1-second limit. 50 concurrent users is above the expected load in one city.
+    - **Justification**:
+        - *500 ms*: users notice a delay past about 1 second. Players open the app at the court, often on mobile data, where the network alone can take a few hundred milliseconds, so the server gets half of that second.
+        - *50 concurrent users*: we launch in one city. With about 500 active players, and about 1 in 10 using the app at the busiest time (weekend mornings), that is 50 at once.
+        - *95%*: a few slow requests are expected (a cold cache, a forecast lookup), but most users must never wait. A percentile allows those few without hiding a slow route, which an average would.
 
 <a name="nfr2"></a>
 
 2. **Match found latency**
     - **Description**: When compatible players are queued, 95% are matched and notified within 60 seconds of the last one joining.
-    - **Justification**: Matched players play within the hour and must accept 30 minutes before the start. The job runs every 10 seconds, so 60 seconds allows for missed runs and notification delivery.
+    - **Justification**:
+        - *60 seconds*: users wait on the search screen, and leave it if nothing happens for long. A minute is also small next to the time players have to answer, since a match starts one hour later and must be accepted 30 minutes before.
+        - The job runs every 10 seconds and a run takes milliseconds, so a match normally comes within about 10 seconds. 60 seconds leaves room for a few slow or missed runs and for notification delivery.
+        - *95%*: as for NFR 1, a few late notifications are allowed, but not a slow matcher.
 
 <a name="nfr3"></a>
 
 3. **Rating accuracy for new players**
     - **Description**: After 5 rated singles games, at least 80% of new players (true level between 1100 and 1900, starting at 1500) are rated within 200 points of their true level.
-    - **Justification**: Singles matchmaking only pairs players within 200 rating points, so a rating within 200 of a player's level puts them with players of their level. Until then a new player gets one-sided games, so 5 games keeps that stretch short. 80% rather than every player, since a few lucky or unlucky results can still mislead the rating after 5 games.
-
+    - **Justification**:
+        - *Within 200 points*: singles matchmaking only pairs players within 200 rating points, so a rating within 200 of a player's level puts them with players of their level. Until then, a new player gets one-sided games.
+        - *5 games*: our players play about once or twice a week, so 5 games is their first few weeks. A new player who still gets one-sided games after that is likely to stop using the app.
+        - *80%*: with only 5 results, a few lucky or unlucky games can mislead any rating system, so not every player can be placed correctly. At the start, only about half of new players are within 200 of their level (everyone starts at 1500).
+        - *Singles*: in doubles, a result also depends on the partner, so singles is the clearest measure of a player's own level.
+        - *1500 and 1100 to 1900*: 1500 is the usual ELO starting rating. 1100 to 1900 covers recreational players, from beginners to strong club players.
 ---
 
 ## 4. Designs Specification
@@ -345,8 +355,8 @@ Every route except `POST /user/login`, `POST /user/refresh` and `POST /user/logo
             - **Purpose**: Starts a `BOOKED` game, early or late: it becomes `IN_PROGRESS` and its `startsAt` moves to now. Games never start on their own. A tournament's later rounds stay timed from the tournament's start. Only a booked game is updated, so two players starting it at once can't both start it. `403` if the caller isn't in it, `404` if not found, `409` if it is completed or cancelled, still `OPEN`, or already `IN_PROGRESS` (which also can't be moved).
         12. `POST /games/score` with `{ gameId, rounds: [team1Score, team2Score][] }`, `POST /games/score/confirm` with the same body → `{ completed: false }` or `{ completed: true, game, rounds, ratingChanges }` - E
             - **Purpose**: Score confirmation for an `IN_PROGRESS` game: the game only completes once every player agrees with its score. `/score` reports a score: it is saved in `score_proposals` with only the caller agreeing (`game_users.scoreConfirmedAt`), replacing any score waiting and resetting everyone else's agreement, and the other players get a push (`type: "scoreReported"`) that opens the game. Reporting the score already waiting counts as confirming it. `/score/confirm` agrees with the score waiting; its body is the score the caller saw, so a score changed since then is refused (`409 SCORE_CHANGED`, or `409 NO_SCORE_TO_CONFIRM` if none is waiting), and confirming twice is fine. Both run under the game's row lock, so two players can't both complete the game. When the last player agrees, the same transaction completes the game, saves the rounds, deletes the score waiting, updates ratings (`applyGameResult`) and, for a tournament game, advances the bracket (`advanceBracket`). Every step is pushed live to the game's stream. `400` for an invalid score (no sets, a tied set, a set past 6 games not won by 2 games or 7-6, or no winner), `403` if the caller isn't in the game, `409` if not started (`GAME_NOT_STARTED`), already completed, a team isn't full, or Postgres aborts the transaction on a deadlock.
-        13. `GET /games/events` with `gameId`, `GET /games/feed/events` → Server-Sent Events - E
-            - **Purpose**: Live updates, pushed instead of polled. Each stream sends the current state when it opens, then again after every change, plus a heartbeat every 25 s. A game's stream sends `gameUpdated` (`{ game }`, like `GET /games`) or `gameDeleted`; the Games tab's sends `feed` (games and tournaments open to join, the same for everyone) and `mine` (the caller's), each `{ games, tournaments }`. Services announce changes (`events/changes.ts`) and `live/live.ts` pushes them, loading nothing when no one is watching. A user has at most 10 streams open; past that their oldest is closed. The app keeps a stream open only while its screen is visible, and reconnects whenever one ends.
+        13. `GET /games/events` with `gameId` → Server-Sent Events - E
+            - **Purpose**: One game's screen, live: `gameUpdated` (`{ game }`, like `GET /games`) when the stream opens and after every change, or `gameDeleted`. Streams work as described under Change events (component 9).
         14. `PUT /games/equipment` with `{ gameId, equipmentIds }` → `204` - E
             - **Purpose**: Replaces which of their own items the caller uses in a game; an empty list clears it. A player who creates or joins a game starts with their default items. When the game completes, each item used gets one more game and one more hour (`gamesUsed`, `hoursUsed`), in the same transaction. `400` for a repeated item or more than 20, `403` if the caller isn't in the game, `404` if an item isn't theirs or is retired, `409` once the game is completed or cancelled.
 3. **Matchmaking**
@@ -409,6 +419,22 @@ Every route except `POST /user/login`, `POST /user/refresh` and `POST /user/logo
     - **Interfaces**:
         1. `GET /courts` → `{ courts: { id, name, latitude, longitude }[] }` - E
             - **Purpose**: Every court, by name, for the court picker and the map.
+8. **Live updates**
+    - **Purpose**: Pushes each change to the clients watching it, so the app never polls: game screens, the Games tab, tournaments, friends pages and the matchmaking queue.
+    - **Rationale**: Kept apart from the components whose data it pushes. They only announce what changed (component 9), and Live updates loads and pushes the new state. It depends on them, and none of them depends on it, so pushing can change without touching the game, tournament or friend rules.
+    - **Interfaces**:
+        1. `GET /games/feed/events` → Server-Sent Events - E
+            - **Purpose**: The Games tab, live: `feed` (games and tournaments open to join, the same for everyone) and `mine` (the caller's), each `{ games, tournaments }`, when the stream opens and after every change to them. It lives here, not in Games, because the tab lists tournaments too.
+        2. `void registerLiveUpdates()` - In
+            - **Purpose**: Called once at start-up: subscribes to the game, tournament and queue changes, and refreshes each affected stream. It loads nothing when nobody is watching. It also refreshes friends pages when a friend's 3-hour playing window ends.
+9. **Change events**
+    - **Purpose**: The shared plumbing of live updates: a publish-subscribe channel for changes, and the Server-Sent Events streams that every component's `/events` route uses.
+    - **Rationale**: It depends on no component, so any component can announce a change without depending on the components that react to it.
+    - **Interfaces**:
+        1. `void gameChanged(change)`, `void tournamentChanged(change)`, `void queueChanged()` - In
+            - **Purpose**: Called by Games, Tournaments and Matchmaking after each write. Live updates subscribes to them.
+        2. `EventStreams.open(key, res, firstEvents, userId)`, `refresh(key, load)`, `refreshEach(load)` - In
+            - **Purpose**: Keeps the open streams of one kind, such as games by game ID. Each stream sends the current state when it opens, then again after every change, plus a heartbeat every 25 s. A key's updates are sent in order. A user has at most 10 streams open; past that, their oldest is closed. The app keeps a stream open only while its screen is visible, and reconnects whenever one ends.
 
 ### **4.2. Databases**
 1. **PostgreSQL (`donut`)**
@@ -461,6 +487,8 @@ Every route except `POST /user/login`, `POST /user/refresh` and `POST /user/logo
 
 ![Dependencies diagram](images/dependencies_diagram.png)
 
+An arrow A → B means A uses B. Every arrow goes one way: no two components depend on each other. Every back-end component reads and writes PostgreSQL. Components announce changes through Change events, which depends on nothing. Live updates reacts to those changes, so nothing depends on it.
+
 ### **4.6. Use Case Sequence Diagram (5 Most Major Use Cases)**
 1. [**Initiate live match**](#uc1)
 
@@ -470,9 +498,9 @@ Every route except `POST /user/login`, `POST /user/refresh` and `POST /user/logo
 
 ![Start a scheduled match sequence diagram](images/seq_start_scheduled_match.png)
 
-3. [**Submit final score**](#uc3)
+3. [**Confirm final score**](#uc3)
 
-![Submit final score sequence diagram](images/seq_submit_final_score.png)
+![Confirm final score sequence diagram](images/seq_confirm_final_score.png)
 
 4. [**Create a scheduled match**](#uc4)
 
@@ -485,7 +513,34 @@ Every route except `POST /user/login`, `POST /user/refresh` and `POST /user/logo
 ### **4.7. Design of Non-Functional Requirements**
 1. [**API response time**](#nfr1)
     - **Implementation**: The columns we filter on most are indexed, the feed loads games, players and ratings in one query, forecasts are cached per court for 10 minutes with a 2-second timeout, and matchmaking runs outside the request path.
+    - **How it is checked automatically**: `backend/tests/nfr/apiResponseTime.test.ts` runs the real server against a real database with 50 concurrent users, and fails if the 95th percentile is over 500 ms (§5).
 2. [**Match found latency**](#nfr2)
     - **Implementation**: The matchmaking job runs every 10 seconds without overlapping runs. The greedy matcher sorts each format's queue once, so a run takes milliseconds, and notifications are sent right after each match commits.
+    - **How it is checked automatically**: `backend/tests/nfr/matchLatency.test.ts` runs the real matchmaking job on its 10-second schedule, and fails if the 95th percentile is over 60 seconds (§5).
 3. [**Rating accuracy for new players**](#nfr3)
     - **Implementation**: The tennis K-factor depends on how many rated games the player has played, 250 / (N + 5)^0.4 (FiveThirtyEight / Kovalchik 2016): about 131 for a new player, falling to about 100 after 5 games, so early results move a new player's rating quickly and later ones settle it. The rating also moves with the margin of games won against the margin expected from the rating gap.
+    - **How it is checked automatically**: `backend/tests/nfr/ratingAccuracy.test.ts` simulates 2,000 new players through the real rating code, and fails if fewer than 80% end within 200 of their level (§5).
+
+The three tests run in GitHub Actions (`.github/workflows/backend-test.yml`) after the other back-end tests, on every pull request that changes `backend/` and every push to `main`. A change that breaks an NFR fails the build. Locally, `npm run test:nfr` in `backend/` runs them one at a time, so nothing else competes with the requests they time.
+
+---
+
+## 5. Testing the Non-Functional Requirements
+
+Each test measures the requirement as a user would experience it, with no mocks, and fails when the requirement isn't met. Testing.md §3 has the full logs.
+
+1. **API response time** (NFR 1)
+    - **Setup**: The real server, started on a port, and a real Postgres database with 50 new users.
+    - **Method**: All 50 users use the app at once, over HTTP, in 25 pairs. Each pair plays 4 rounds of the requests the NFR names: open the feed, accept a match, schedule a game, join it, start it, report the score, confirm it, then open their games and history. Each request is timed from sending it to reading the whole response. A request with an unexpected status fails the test, so a failed request can't pass as a fast one. The first request, which opens the database connections, isn't counted.
+    - **Pass criterion**: the 95th percentile of all 1,100 response times is at most 500 ms.
+    - **Result**: 95th percentile 265 ms, maximum 442 ms. The slowest route, the feed, has a 95th percentile of 327 ms.
+2. **Match found latency** (NFR 2)
+    - **Setup**: The real matchmaking job on its 10-second schedule, as the server runs it, against a real database.
+    - **Method**: 20 compatible players (10 pairs of similar rating) join the singles queue at the same spot. Each then checks their queue entry, as the app does while searching, until they are matched. A player's latency runs from when the last player joined until they see their match. The test also checks that every player ends up in exactly one two-player match.
+    - **Pass criterion**: the 95th percentile is at most 60 seconds.
+    - **Result**: every player was matched by the first run after the last one joined: 6.9 s for all 20.
+3. **Rating accuracy for new players** (NFR 3)
+    - **Setup**: 2,000 simulated new players, with true levels spread evenly between 1100 and 1900, all starting at 1500. A fixed seed makes every run the same.
+    - **Method**: Each plays 5 rated singles games through the real rating code, against established players rated at their own true level and within 200 of the new player's rating, as matchmaking would pair them. Scores aren't taken from the rating formula. Each match is played game by game, and the new player wins each game with the probability that gives them the match-win chance ELO expects from the true levels.
+    - **Pass criterion**: at least 80% end within 200 of their true level. The test also checks that the error keeps falling after 10 games, and that players at 1100 and at 1900 end, on average, within 200 of their level.
+    - **Result**: 85.1% within 200 after 5 games (49.4% at the start). The mean error fell from 201 to 111.

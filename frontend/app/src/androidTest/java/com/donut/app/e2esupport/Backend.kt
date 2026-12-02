@@ -158,6 +158,15 @@ class BackendUser internal constructor(private val accessToken: String) {
         call("POST", "friends/requests", JSONObject().put("userId", userId)).expect(201)
     }
 
+    fun acceptFriendRequest(userId: String) {
+        call("POST", "friends/requests/accept", JSONObject().put("userId", userId)).expect(204)
+    }
+
+    /** @return the ids of the users this user sent friend requests to that are not answered yet */
+    fun outgoingRequestIds(): List<String> =
+        call("GET", "friends/requests").expect(200).json().getJSONArray("outgoing").objects()
+            .map { it.getString("id") }
+
     /**
      * Removes a friend, or withdraws or declines a request, in either direction
      * @return 204 if there was one, 404 if not
@@ -182,4 +191,4 @@ class BackendUser internal constructor(private val accessToken: String) {
     }
 }
 
-private fun JSONArray.objects(): List<JSONObject> = List(length()) { getJSONObject(it) }
+internal fun JSONArray.objects(): List<JSONObject> = List(length()) { getJSONObject(it) }

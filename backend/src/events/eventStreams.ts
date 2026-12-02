@@ -11,6 +11,17 @@ const EVERYONE = "*";
 // The most streams one user can keep open, across every kind and device. The app opens one or two at a time
 export const MAX_STREAMS_PER_USER = 10;
 
+// The streams made with showsPlayers, which register themselves, so this module needs to know none of them
+const streamsShowingPlayers: EventStreams[] = [];
+
+/**
+ * @returns whether anyone has a page open that shows games' players, e.g. a friends page, the Games tab or a
+ * tournament. Their players have to be looked up to update those pages
+ */
+export function anyoneWatchingPlayers(): boolean {
+  return streamsShowingPlayers.some((streams) => !streams.isEmpty());
+}
+
 // Each user's open streams of every kind, oldest first, so the oldest can be closed past the limit
 const streamsByUser = new Map<string, Response[]>();
 
@@ -55,6 +66,16 @@ export function writeEvent(res: Response, { event, data }: StreamEvent): void {
  */
 export class EventStreams {
   private readonly streams = new Map<string, Set<Response>>();
+
+  /**
+   * @param options.showsPlayers whether these streams' pages show games' players, so a change to a game's players
+   * has to update them (see anyoneWatchingPlayers)
+   */
+  constructor(options: { showsPlayers?: boolean } = {}) {
+    if (options.showsPlayers === true) {
+      streamsShowingPlayers.push(this);
+    }
+  }
 
   // The refresh still running for each key, so a key's updates are sent one after another, in order
   private readonly refreshes = new Map<string, Promise<void>>();

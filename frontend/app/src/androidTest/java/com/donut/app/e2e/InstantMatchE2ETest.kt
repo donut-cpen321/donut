@@ -18,6 +18,7 @@ import com.donut.app.e2esupport.AppDriver.Companion.button
 import com.donut.app.e2esupport.Backend
 import com.donut.app.e2esupport.BackendUser
 import com.donut.app.e2esupport.GrantRuntimePermissions
+import com.donut.app.e2esupport.nearbyPlayerCount
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -33,9 +34,9 @@ import org.junit.runner.RunWith
 import kotlin.math.abs
 
 /**
- * End-to-end test of Use Case 1, Initiate live match (instant matching), with Use Case 8 (accept a match), Use Case 9
- * (decline a match) and failure scenario 4b (leave the queue first). It runs the whole app against the real backend at
- * API_BASE_URL and its real matchmaking job, with no mocks.
+ * End-to-end test of Use Case 1, Initiate live match (instant matching), with Use Case 7 (view nearby players), Use
+ * Case 8 (accept a match), Use Case 9 (decline a match) and failure scenario 4b (leave the queue first). It runs the
+ * whole app against the real backend at API_BASE_URL and its real matchmaking job, with no mocks.
  *
  * Matching needs two players, and the device has one, so a second player (the partner) joins the queue through the
  * backend's API at the same spot as the device user. See [Backend] for how the partner is made.
@@ -156,6 +157,23 @@ class InstantMatchE2ETest {
         assertEquals("The match sheet opened", 0, app.count(button("Decline")))
     }
 
+    // Use Case 7: another player starts searching about 500 m away, and the queue card counts them, then stops
+    // counting them once they leave. They search for doubles, which a singles search is never matched with
+    @Test
+    fun viewNearbyPlayers_whileSearching() {
+        val spot = startSinglesSearchFromCurrentLocationAndGetQueueSpot()
+        val before = me.nearbyPlayerCount()
+        app.waitForText(nearbyText(before), MATCH_TIMEOUT_MS)
+
+        partner.joinQueue("DOUBLES", spot.latitude + NEARBY_OFFSET_DEGREES, spot.longitude)
+        app.waitForText(nearbyText(before + 1))
+        assertEquals(before + 1, me.nearbyPlayerCount())
+
+        partner.leaveQueue()
+        app.waitForText(nearbyText(before))
+        assertNull("The partner was matched", partner.activeMatch())
+    }
+
     private fun startSinglesSearchFromCurrentLocationAndGetQueueSpot(): Spot {
         // Steps 1-3 of Use Case 1: opens the Play tab, picks the current location and Singles, and taps Find a match.
         // Returns where the backend has the user searching from, the spot the partner joins at
@@ -239,6 +257,16 @@ class InstantMatchE2ETest {
         const val LOCATION_TIMEOUT_MS = 20_000L
         const val SINGLES_RATING_SPREAD = 200.0
         const val LOCATION_FAILED = "Could not get your location"
+
+        // About 550 m north: near enough to be counted (10 km), far enough not to share the user's spot
+        const val NEARBY_OFFSET_DEGREES = 0.005
+
+        // The line under the queue card's map, as the app words it for this many other searching players
+        fun nearbyText(count: Int): String = when (count) {
+            0 -> "No one else is searching nearby yet"
+            1 -> "1 other player is searching nearby"
+            else -> "$count other players are searching nearby"
+        }
 
         fun appPermissions(): Array<String> = buildList {
             add(Manifest.permission.ACCESS_FINE_LOCATION)

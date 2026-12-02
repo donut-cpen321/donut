@@ -9,10 +9,10 @@ import {
   type TournamentChange,
   tournamentChanged,
 } from "../events/changes";
-import type { StreamEvent } from "../events/eventStreams";
-import { anyoneWatchingPlayers } from "../events/watchers";
-import { refreshFriendsOfPlayers, refreshFriendsWhenPlayingEnds } from "../friends/friends.service";
-import { GameSource } from "../generated/prisma/enums";
+import { anyoneWatchingPlayers, type StreamEvent } from "../events/eventStreams";
+import { friendStreams } from "../friends/friends.events";
+import { PLAYING_WINDOW_MS, refreshFriendsOfPlayers } from "../friends/friends.service";
+import { GameSource, GameStatus } from "../generated/prisma/enums";
 import { gameListStreams, gameStreams } from "../games/games.events";
 import { fetchGameDetails, type GameDetails } from "../games/games.repository";
 import { queueStreams } from "../matchmaking/matchmaking.events";
@@ -79,6 +79,33 @@ async function pushGameChange(change: GameChange): Promise<void> {
     refreshFeed();
   }
   refreshMine(players);
+}
+
+/**
+ * When a game starts, its players show as playing to their friends for PLAYING_WINDOW_MS. Nothing changes in
+ * the database when that runs out, so this sends the friends pages again then, unless nobody has one open or
+ * the game already ended (which sent them already). The timer doesn't keep the process alive; one lost to a
+ * restart only leaves a page stale until it reconnects, which loads it again
+ * @param gameId the game that started
+ * @param startedAt when it started
+ */
+function refreshFriendsWhenPlayingEnds(gameId: string, startedAt: Date): void {
+  const endsIn = startedAt.getTime() + PLAYING_WINDOW_MS - Date.now();
+  const timer = setTimeout(() => {
+    logFailure(refreshFriendsIfStillPlaying(gameId), `push the end of game ${gameId}'s playing window`);
+  }, Math.max(endsIn, 0));
+  timer.unref();
+}
+
+// A game's playing window ran out: if it is still in progress, its players no longer show as playing
+async function refreshFriendsIfStillPlaying(gameId: string): Promise<void> {
+  if (friendStreams.isEmpty()) {
+    return;
+  }
+  const game = await fetchGameDetails(gameId);
+  if (game?.status === GameStatus.IN_PROGRESS) {
+    await refreshFriendsOfPlayers(game.players.map((player) => player.id));
+  }
 }
 
 // The game's own screen: the game as it is now, or that it was deleted
