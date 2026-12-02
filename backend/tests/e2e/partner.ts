@@ -55,4 +55,8 @@ async function main(): Promise<void> {
   }
 }
 
-void main();
+// main handles its own errors; this only catches a failure to disconnect
+main().catch((error: unknown) => {
+  console.error(error);
+  process.exitCode = 1;
+});
