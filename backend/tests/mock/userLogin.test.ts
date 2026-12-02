@@ -40,6 +40,9 @@ function expectTokensIssuedFor(body: unknown, userId: string) {
   });
 }
 
+// Server errors are logged; this keeps the expected log out of the test output and lets the test check it
+const logServerErrorsQuietly = () => jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
 describe('Mocked: POST /user/login', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -115,7 +118,9 @@ describe('Mocked: POST /user/login', () => {
   });
 
   test('Returns a server error when token verification throws', async () => {
-    mockedValidateToken.mockRejectedValue(new Error('Verifier unavailable'));
+    const failure = new Error('Verifier unavailable');
+    mockedValidateToken.mockRejectedValue(failure);
+    const logged = logServerErrorsQuietly();
 
     const response = await request(createApp())
       .post('/user/login')
@@ -124,6 +129,8 @@ describe('Mocked: POST /user/login', () => {
     expect(response.status).toBe(500);
     expect(response.body).toEqual(errorBody(commonErrors.Internal));
     expect(mockedGetUserByGoogleSub).not.toHaveBeenCalled();
+    expect(logged).toHaveBeenCalledWith(failure);
+    logged.mockRestore();
   });
 
   test('Returns a server error when looking up the user fails', async () => {
@@ -132,7 +139,9 @@ describe('Mocked: POST /user/login', () => {
       email: 'new.user@example.com',
       name: 'New User',
     });
-    mockedGetUserByGoogleSub.mockRejectedValue(new Error('Database unavailable'));
+    const failure = new Error('Database unavailable');
+    mockedGetUserByGoogleSub.mockRejectedValue(failure);
+    const logged = logServerErrorsQuietly();
 
     const response = await request(createApp())
       .post('/user/login')
@@ -141,6 +150,8 @@ describe('Mocked: POST /user/login', () => {
     expect(response.status).toBe(500);
     expect(response.body).toEqual(errorBody(commonErrors.Internal));
     expect(mockedCreateUser).not.toHaveBeenCalled();
+    expect(logged).toHaveBeenCalledWith(failure);
+    logged.mockRestore();
   });
 
   test('Returns a server error when creating a user fails', async () => {
@@ -150,7 +161,9 @@ describe('Mocked: POST /user/login', () => {
       name: 'New User',
     });
     mockedGetUserByGoogleSub.mockResolvedValue(null);
-    mockedCreateUser.mockRejectedValue(new Error('Database unavailable'));
+    const failure = new Error('Database unavailable');
+    mockedCreateUser.mockRejectedValue(failure);
+    const logged = logServerErrorsQuietly();
 
     const response = await request(createApp())
       .post('/user/login')
@@ -159,6 +172,8 @@ describe('Mocked: POST /user/login', () => {
     expect(response.status).toBe(500);
     expect(response.body).toEqual(errorBody(commonErrors.Internal));
     expect(mockedCreateUser).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledWith(failure);
+    logged.mockRestore();
   });
 
   test('Handles a duplicate-user race during creation as a server error', async () => {
@@ -168,7 +183,9 @@ describe('Mocked: POST /user/login', () => {
       name: 'New User',
     });
     mockedGetUserByGoogleSub.mockResolvedValue(null);
-    mockedCreateUser.mockRejectedValue(new Error('Unique constraint failed'));
+    const failure = new Error('Unique constraint failed');
+    mockedCreateUser.mockRejectedValue(failure);
+    const logged = logServerErrorsQuietly();
 
     const response = await request(createApp())
       .post('/user/login')
@@ -177,6 +194,8 @@ describe('Mocked: POST /user/login', () => {
     expect(response.status).toBe(500);
     expect(response.body).toEqual(errorBody(commonErrors.Internal));
     expect(mockedCreateUser).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledWith(failure);
+    logged.mockRestore();
   });
 
   test('Creates a user with the validated Google profile', async () => {

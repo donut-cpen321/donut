@@ -42,11 +42,16 @@ describe('Mocked: POST /user/logout', () => {
   // Expected status code: 500
   // Expected output: { error: "Internal server error", code: "INTERNAL_ERROR" }
   test('Returns a server error when the database fails', async () => {
-    mockedDeleteRefreshTokenByHash.mockRejectedValue(new Error('Database unavailable'));
+    const failure = new Error('Database unavailable');
+    mockedDeleteRefreshTokenByHash.mockRejectedValue(failure);
+    // Server errors are logged; this keeps the expected log out of the test output
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
     const response = await request(createApp()).post('/user/logout').send({ refreshToken: 'some-token' });
 
     expect(response.status).toBe(500);
     expect(response.body).toEqual(errorBody(commonErrors.Internal));
+    expect(logged).toHaveBeenCalledWith(failure);
+    logged.mockRestore();
   });
 });
