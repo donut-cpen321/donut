@@ -217,7 +217,7 @@ class ProfileViewModelTest {
         val dummyUser = User("Alice", "access", "refresh")
         val session = createDummySession(dummyUser)
 
-        viewModel.fetchPreferredCourts(session)
+        viewModel.courts.fetchPreferredCourts(session)
 
         val preferred = viewModel.uiState.value.preferredCourts
         assertEquals(1, preferred.size)
@@ -229,7 +229,7 @@ class ProfileViewModelTest {
         val dummyUser = User("Alice", "access", "refresh")
         val session = createDummySession(dummyUser)
 
-        viewModel.addPreferredCourt(session, Court(2, "Stanley Park Courts", 49.29, -123.14))
+        viewModel.courts.addPreferredCourt(session, Court(2, "Stanley Park Courts", 49.29, -123.14))
 
         val preferred = viewModel.uiState.value.preferredCourts
         assertEquals(2, preferred.size)
@@ -241,7 +241,7 @@ class ProfileViewModelTest {
         val dummyUser = User("Alice", "access", "refresh")
         val session = createDummySession(dummyUser)
 
-        viewModel.deletePreferredCourt(session, 1)
+        viewModel.courts.deletePreferredCourt(session, 1)
 
         val preferred = viewModel.uiState.value.preferredCourts
         assertEquals(0, preferred.size)

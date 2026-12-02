@@ -3,7 +3,6 @@ package com.donut.app.feature.profile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.donut.app.core.auth.AuthSession
-import com.donut.app.core.data.model.Court
 import com.donut.app.core.data.model.resultFor
 import com.donut.app.core.data.repository.CourtsRepository
 import com.donut.app.core.data.repository.CourtsRepositoryImpl
@@ -38,6 +37,9 @@ class ProfileViewModel(
 
     // The Equipment tab, which shares this state
     val equipment = ProfileEquipment(_uiState, viewModelScope, ioDispatcher, equipmentRepository)
+
+    // The Preferred Courts tab, which shares this state
+    val courts = ProfileCourts(_uiState, viewModelScope, ioDispatcher, courtsRepository)
 
     /**
      * Shows the friends list and friend requests as the backend pushes them, e.g. when a friend starts or stops
@@ -78,8 +80,8 @@ class ProfileViewModel(
         fetchUserMe(session)
         fetchMatchHistory(session)
         equipment.fetchEquipment(session)
-        fetchPreferredCourts(session)
-        fetchAllCourts(session)
+        courts.fetchPreferredCourts(session)
+        courts.fetchAllCourts(session)
         if (_uiState.value.selectedTab == ProfileTab.FRIENDS) {
             // The Friends tab opens the friends page's event stream, which sends the friends and requests first,
             // so loading them here too would fetch them twice
@@ -100,8 +102,8 @@ class ProfileViewModel(
         fetchFriendRequests(session)
         fetchMatchHistory(session)
         equipment.fetchEquipment(session)
-        fetchPreferredCourts(session)
-        fetchAllCourts(session)
+        courts.fetchPreferredCourts(session)
+        courts.fetchAllCourts(session)
     }
 
     fun fetchUserMe(session: AuthSession) {
@@ -213,45 +215,6 @@ class ProfileViewModel(
         }
     }
 
-    fun fetchPreferredCourts(session: AuthSession) {
-        viewModelScope.launch(ioDispatcher) {
-            _uiState.update { it.copy(isLoadingPreferredCourts = true) }
-            val result = courtsRepository.getPreferredCourts(session)
-            result.onSuccess { courts ->
-                _uiState.update {
-                    it.copy(
-                        preferredCourts = courts,
-                        isLoadingPreferredCourts = false,
-                    )
-                }
-            }.onFailure { error ->
-                _uiState.update {
-                    it.copy(
-                        isLoadingPreferredCourts = false,
-                        errorMessage = error.toUserMessage(),
-                    )
-                }
-            }
-        }
-    }
-
-    fun fetchAllCourts(session: AuthSession) {
-        viewModelScope.launch(ioDispatcher) {
-            _uiState.update { it.copy(isLoadingAllCourts = true) }
-            val result = courtsRepository.getCourts(session)
-            result.onSuccess { courts ->
-                _uiState.update {
-                    it.copy(
-                        allCourts = courts,
-                        isLoadingAllCourts = false,
-                    )
-                }
-            }.onFailure {
-                _uiState.update { it.copy(isLoadingAllCourts = false) }
-            }
-        }
-    }
-
     fun removeFriend(session: AuthSession, userId: String) {
         deleteFriendship(session, userId, successMessage = "Friend removed")
     }
@@ -296,62 +259,6 @@ class ProfileViewModel(
                     )
                 }
                 // No reload: the friends page's event stream pushes the new friends and requests
-            }.onFailure { error ->
-                _uiState.update {
-                    it.copy(
-                        isActionInProgress = false,
-                        errorMessage = error.toUserMessage(),
-                    )
-                }
-            }
-        }
-    }
-
-    fun openAddPreferredCourtDialog(session: AuthSession) {
-        _uiState.update { it.copy(showAddCourtDialog = true) }
-        fetchAllCourts(session)
-    }
-
-    fun closeAddPreferredCourtDialog() {
-        _uiState.update { it.copy(showAddCourtDialog = false) }
-    }
-
-    fun addPreferredCourt(session: AuthSession, court: Court) {
-        viewModelScope.launch(ioDispatcher) {
-            _uiState.update { it.copy(isActionInProgress = true, errorMessage = null) }
-            val result = courtsRepository.addPreferredCourt(session, court.id)
-            result.onSuccess {
-                _uiState.update {
-                    it.copy(
-                        isActionInProgress = false,
-                        showAddCourtDialog = false,
-                        successMessage = "Preferred court added",
-                    )
-                }
-                fetchPreferredCourts(session)
-            }.onFailure { error ->
-                _uiState.update {
-                    it.copy(
-                        isActionInProgress = false,
-                        errorMessage = error.toUserMessage(),
-                    )
-                }
-            }
-        }
-    }
-
-    fun deletePreferredCourt(session: AuthSession, courtId: Int) {
-        viewModelScope.launch(ioDispatcher) {
-            _uiState.update { it.copy(isActionInProgress = true, errorMessage = null) }
-            val result = courtsRepository.removePreferredCourt(session, courtId)
-            result.onSuccess {
-                _uiState.update {
-                    it.copy(
-                        isActionInProgress = false,
-                        successMessage = "Preferred court removed",
-                    )
-                }
-                fetchPreferredCourts(session)
             }.onFailure { error ->
                 _uiState.update {
                     it.copy(
