@@ -24,6 +24,7 @@
 | 11-20-2026        | 2.1.1                 | Added no-mock tests for the live update streams (`tests/no-mock/liveUpdates.test.ts`). |
 | 11-20-2026        | 2.1.1                 | Added `PUT /games/equipment`, with mocked and no-mock tests. |
 | 11-20-2026        | 2.1.2, 2.1.1, 3, 4    | Tests now run at `02f2de9`, the current `main`, which includes the live update, failure path and equipment tests; links point at that commit and the renamed app package. |
+| 12-01-2026        | 4.2                   | Added how to run the end-to-end tests, on macOS/Linux and on Windows, including the second player that `InstantMatchE2ETest` and `FriendsE2ETest` need. |
 
 ---
 
@@ -226,6 +227,46 @@ Run them with `npm run test:nfr` in `backend/` (see 2.1.3); the GitHub Actions w
 
 ### 4.2. Tests
 
+#### Running the end-to-end tests
+
+The tests in `frontend/app/src/androidTest/java/com/donut/app/e2e/` run the whole app on an emulator against the real backend at `API_BASE_URL` (default `http://10.0.2.2:3000`, the host from the emulator), with no mocks: `ScheduleGameE2ETest`, `InstantMatchE2ETest` and `FriendsE2ETest`. Matchmaking and friend requests need a second player, who has no phone, so the run script creates a test user in the backend's database (`backend/tests/e2e/partner.ts`), passes its access token to the tests, and deletes it, with all its games and friendships, when the tests end.
+
+**Before running them:**
+1. Set up the backend as in the setup guide: Docker running, and `backend/.env` and the root `.env` filled in. Install the backend's packages (`npm install` in `backend/`, Node 22), since the script creates the second player with them, against the database in `backend/.env`.
+2. Set up the frontend: `sdk.dir` in `frontend/local.properties` (or `ANDROID_HOME`), and an emulator named `Pixel_9` (or set `AVD_NAME` to yours). The scripts need Java on `PATH` or in `JAVA_HOME`. On Windows, they use the JDK bundled with Android Studio if neither is set.
+3. On the emulator, add a Google account (Settings → Passwords & accounts) and set a location (Extended controls → Location), which the matchmaking tests search from.
+4. The signed-in account must not have a match waiting or booked: cancel it in the app first, or `InstantMatchE2ETest` stops and says so.
+
+**Run them all** from the repository root:
+
+| **macOS / Linux** | **Windows (PowerShell)** |
+| ----------------- | ------------------------ |
+| `./scripts/run-frontend-e2e-tests.sh` | `.\scripts\run-frontend-e2e-tests.ps1` |
+
+If Windows refuses to run the script, allow scripts for the current window with `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` and run it again.
+
+The script starts the backend (`docker compose up --build -d`), starts the emulator, builds, installs and opens the app, and then waits. Sign in inside the app, and press Enter once its main screen shows. It then creates the second player, runs every class in `e2e/`, and deletes the second player, whether the tests passed or not. The report is in `frontend/app/build/reports/androidTests/connected/debug/index.html`.
+
+**Run one class by hand** (from Gradle, with the backend and emulator already up): `ScheduleGameE2ETest` needs nothing more. `InstantMatchE2ETest` and `FriendsE2ETest` fail with "No second player" unless they get a second player's token, which lasts an hour:
+
+```sh
+# macOS / Linux, from the repository root
+read -r PARTNER_ID PARTNER_TOKEN <<< "$(cd backend && npx tsx tests/e2e/partner.ts create | tail -n 1)"
+(cd frontend && ./gradlew connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.donut.app.e2e.FriendsE2ETest \
+  -Pandroid.testInstrumentationRunnerArguments.partnerToken=$PARTNER_TOKEN)
+(cd backend && npx tsx tests/e2e/partner.ts delete $PARTNER_ID)
+```
+
+```powershell
+# Windows, from the repository root
+cd backend; $id, $token = "$(npx tsx tests/e2e/partner.ts create | Select-Object -Last 1)".Trim() -split ' '
+cd ..\frontend; .\gradlew.bat connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.donut.app.e2e.FriendsE2ETest" "-Pandroid.testInstrumentationRunnerArguments.partnerToken=$token"
+cd ..\backend; npx tsx tests/e2e/partner.ts delete $id; cd ..
+```
+
+Android Studio's run button passes no token, so use it only for `ScheduleGameE2ETest`.
+
 #### 4.2.1. Use Case 4: Create a scheduled match (end-to-end)
 
 [`e2e/ScheduleGameE2ETest.kt`] runs the whole app against the real backend at `API_BASE_URL` (default `http://10.0.2.2:3000`, the host from the emulator), with no mocks. The success test creates a game, finds it under My games, then cancels it, so a passing run leaves nothing behind. The failure tests create no game.
@@ -233,7 +274,7 @@ Run them with `npm run test:nfr` in `backend/` (see 2.1.3); the GitHub Actions w
 **Before running it:**
 1. Start the backend and its database: `docker compose up -d` in the repository root.
 2. Add a Google account to the device (Settings → Passwords & accounts). Running the tests reinstalls the app, which clears any saved session, so the test taps "Sign in with Google" itself. Google signs in on its own when the device has one account that used the app before; otherwise the test taps the first account in Google's account sheet with UiAutomator.
-3. Run it from Android Studio, or with `./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.donut.app.e2e.ScheduleGameE2ETest` in `frontend/`.
+3. Run it with the other end-to-end tests (see [Running the end-to-end tests](#running-the-end-to-end-tests)), from Android Studio, or with `./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.donut.app.e2e.ScheduleGameE2ETest` in `frontend/`.
 
 | **Scenario Steps** | **Test Case Steps** |
 | ------------------ | ------------------- |

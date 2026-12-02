@@ -29,11 +29,11 @@ async function create(ratingArg: string | undefined): Promise<void> {
   if (!Number.isFinite(rating)) throw new Error(`Not a rating: ${ratingArg}`);
   const [partner] = await createTestUsers("e2e-partner", 1, () => rating);
   if (!partner) throw new Error("No partner created");
-  console.log(`${partner.id} ${partner.auth.slice("Bearer ".length)}`);
+  // The run scripts read this line, the last one printed
+  process.stdout.write(`${partner.id} ${partner.auth.slice("Bearer ".length)}\n`);
 }
 
-async function main(): Promise<void> {
-  const [command, arg] = process.argv.slice(2);
+async function runCommand(command: string | undefined, arg: string | undefined): Promise<void> {
   if (command === "create") {
     await create(arg);
   } else if (command === "delete" && arg) {
@@ -43,9 +43,16 @@ async function main(): Promise<void> {
   }
 }
 
-main()
-  .catch((error: unknown) => {
+async function main(): Promise<void> {
+  try {
+    const [command, arg] = process.argv.slice(2);
+    await runCommand(command, arg);
+  } catch (error: unknown) {
     console.error(error);
     process.exitCode = 1;
-  })
-  .finally(() => prisma.$disconnect());
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+void main();

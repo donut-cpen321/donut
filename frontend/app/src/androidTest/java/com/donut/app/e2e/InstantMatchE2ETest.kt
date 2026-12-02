@@ -44,7 +44,7 @@ import kotlin.math.abs
  * - start the backend and its database (`docker compose up -d` in the repository root)
  * - add a Google account to the device (Settings → Passwords & accounts); the test signs in with it
  * - give the emulator a location (Extended controls → Location); the test searches from the current location
- * - run it with ./scripts/run-frontend-e2e-tests.sh, which creates the partner and passes its token
+ * - run it with ./scripts/run-frontend-e2e-tests.sh (.ps1 on Windows), which creates the partner and passes its token
  *
  * The signed-in account must not already have a match waiting for answers or booked with another player. Every test
  * cancels the match it makes and leaves the queue, so it leaves no match or queue entry behind when it passes.
@@ -95,11 +95,11 @@ class InstantMatchE2ETest {
 
     @Test
     fun findMatch_acceptIt_thenCancelTheBookedGame() {
-        val spot = searchForSinglesMatchFromCurrentLocation()
+        val spot = startSinglesSearchFromCurrentLocationAndGetQueueSpot()
 
         // The partner joins the queue at the same spot, and the next matchmaking run (every 10 s) matches the two
         partner.joinQueue("SINGLES", spot.latitude, spot.longitude)
-        val match = waitForMatchSheet()
+        val match = waitForMatchSheetShowingBackendMatch()
         val gameId = match.getString("id")
 
         // Use Case 8: the user accepts. The match waits for the partner
@@ -110,7 +110,7 @@ class InstantMatchE2ETest {
         // The partner accepts too: the game is booked, and the open sheet shows it without a refresh
         partner.acceptMatch(gameId)
         app.waitForText("Everyone accepted. See you on court.")
-        app.waitForText("Game on")
+        app.waitForText("GAME ON") // The sheet's title is shown in capitals
         assertEquals("BOOKED", me.game(gameId).getString("status"))
 
         // A booked game is cancelled from its own screen
@@ -123,9 +123,9 @@ class InstantMatchE2ETest {
     // Use Case 9: the user declines the match, and it is cancelled for both players
     @Test
     fun findMatch_thenDeclineIt_cancelsItForBothPlayers() {
-        val spot = searchForSinglesMatchFromCurrentLocation()
+        val spot = startSinglesSearchFromCurrentLocationAndGetQueueSpot()
         partner.joinQueue("SINGLES", spot.latitude, spot.longitude)
-        val gameId = waitForMatchSheet().getString("id")
+        val gameId = waitForMatchSheetShowingBackendMatch().getString("id")
 
         composeRule.onNode(button("Decline")).performClick()
 
@@ -140,7 +140,7 @@ class InstantMatchE2ETest {
     // Failure scenario 4b: the user leaves the queue before a match is found, so no game is proposed
     @Test
     fun leaveQueue_beforeAMatch_isNotMatched() {
-        val spot = searchForSinglesMatchFromCurrentLocation()
+        val spot = startSinglesSearchFromCurrentLocationAndGetQueueSpot()
 
         composeRule.onNode(button("Leave queue")).performClick()
         app.waitFor(button("Find a match"))
@@ -156,11 +156,9 @@ class InstantMatchE2ETest {
         assertEquals("The match sheet opened", 0, app.count(button("Decline")))
     }
 
-    /**
-     * Steps 1-3 of Use Case 1: opens the Play tab, picks the current location and Singles, and taps Find a match
-     * @return where the backend has the user searching from, the spot the partner joins at
-     */
-    private fun searchForSinglesMatchFromCurrentLocation(): Spot {
+    private fun startSinglesSearchFromCurrentLocationAndGetQueueSpot(): Spot {
+        // Steps 1-3 of Use Case 1: opens the Play tab, picks the current location and Singles, and taps Find a match.
+        // Returns where the backend has the user searching from, the spot the partner joins at
         app.openTab("Play")
         app.waitFor(button("Find a match"))
 
@@ -184,12 +182,9 @@ class InstantMatchE2ETest {
         return Spot(entry.getDouble("latitude"), entry.getDouble("longitude"))
     }
 
-    /**
-     * Steps 4-7 of Use Case 1: waits for the matchmaking job to match the user with the partner, and checks the sheet
-     * shows the game the backend made: the format, the court and the opponent
-     * @return the matched game, as the backend has it
-     */
-    private fun waitForMatchSheet(): JSONObject {
+    private fun waitForMatchSheetShowingBackendMatch(): JSONObject {
+        // Steps 4-7 of Use Case 1: waits for the matchmaking job to match the user with the partner, checks the sheet
+        // shows the game the backend made (the format, the court and the opponent), and returns that game.
         // The sheet is a bottom sheet over whichever tab is open
         app.waitFor(button("Accept"), MATCH_TIMEOUT_MS)
 
@@ -231,7 +226,8 @@ class InstantMatchE2ETest {
         return List(players.length()) { players.getJSONObject(it) }
     }
 
-    private fun playerIn(game: JSONObject, userId: String): JSONObject = players(game).first { it.getString("id") == userId }
+    private fun playerIn(game: JSONObject, userId: String): JSONObject =
+        players(game).first { it.getString("id") == userId }
 
     private data class Spot(val latitude: Double, val longitude: Double)
 

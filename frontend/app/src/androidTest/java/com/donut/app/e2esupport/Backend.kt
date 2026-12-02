@@ -20,8 +20,8 @@ import java.util.concurrent.TimeUnit
  * phone of their own, and to check what the app did, without mocks.
  *
  * The second player (the partner) is a test user made on the host by `backend/tests/e2e/partner.ts`. Its access token
- * reaches the test as the instrumentation argument `partnerToken`; `scripts/run-frontend-e2e-tests.sh` creates the
- * partner, passes the token and deletes the partner afterwards.
+ * reaches the test as the instrumentation argument `partnerToken`; `scripts/run-frontend-e2e-tests.sh` (or `.ps1` on
+ * Windows) creates the partner, passes the token and deletes the partner afterwards.
  */
 object Backend {
     const val PARTNER_TOKEN_ARG = "partnerToken"
@@ -43,7 +43,7 @@ object Backend {
         val token = InstrumentationRegistry.getArguments().getString(PARTNER_TOKEN_ARG)
         if (token.isNullOrBlank()) {
             fail(
-                "No second player: run ./scripts/run-frontend-e2e-tests.sh, or create one with " +
+                "No second player: run ./scripts/run-frontend-e2e-tests.sh (.ps1 on Windows), or create one with " +
                     "`npx tsx tests/e2e/partner.ts create` in backend/ and pass its token with " +
                     "-Pandroid.testInstrumentationRunnerArguments.$PARTNER_TOKEN_ARG=<token>"
             )

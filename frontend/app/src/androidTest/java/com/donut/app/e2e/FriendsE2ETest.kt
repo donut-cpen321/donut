@@ -34,7 +34,7 @@ import org.junit.runner.RunWith
  * Before running it:
  * - start the backend and its database (`docker compose up -d` in the repository root)
  * - add a Google account to the device (Settings → Passwords & accounts); the test signs in with it
- * - run it with ./scripts/run-frontend-e2e-tests.sh, which creates the partner and passes its token
+ * - run it with ./scripts/run-frontend-e2e-tests.sh (.ps1 on Windows), which creates the partner and passes its token
  *
  * Each test ends with the two users not friends and no request between them, so it leaves nothing behind.
  */
@@ -68,9 +68,10 @@ class FriendsE2ETest {
         openFriendsTab()
         assertEquals("The partner is already listed", 0, app.countText(partner.name))
 
-        // The partner sends a request. The open Friends tab shows it live, without a refresh
+        // The partner sends a request. The open Friends tab shows it live, without a refresh. Not its "Requests"
+        // header: the request is added above the list's first visible row, so the list keeps that row in place and
+        // the header lands just out of view
         partner.sendFriendRequest(me.id)
-        app.waitForText("Requests · ", substring = true)
         app.waitForText(partner.name)
         app.waitForText("Wants to be your friend")
         assertTrue(partner.id in me.incomingRequestIds())
@@ -113,7 +114,7 @@ class FriendsE2ETest {
         app.openTab("Profile")
         app.waitFor(friendsTab)
         composeRule.onNode(friendsTab).performClick()
-        app.waitForText("Friends · ", substring = true)
+        app.waitForText("FRIENDS · ", substring = true) // Section labels are shown in capitals
     }
 
     private companion object {
