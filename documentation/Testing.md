@@ -25,6 +25,7 @@
 | 11-20-2026        | 2.1.1                 | Added `PUT /games/equipment`, with mocked and no-mock tests. |
 | 11-20-2026        | 2.1.2, 2.1.1, 3, 4    | Tests now run at `02f2de9`, the current `main`, which includes the live update, failure path and equipment tests; links point at that commit and the renamed app package. |
 | 12-01-2026        | 4.2                   | Added how to run the end-to-end tests, on macOS/Linux and on Windows, including the second player that `InstantMatchE2ETest` and `FriendsE2ETest` need. |
+| 12-01-2026        | 4.2                   | The end-to-end tests now cover every use case of Live matchmaking, Schedule match and Friends: added `ScheduledGamePlayersE2ETest`, the nearby players test, and the decline and send friend request tests. 4.2.1 maps each use case to its test. |
 
 ---
 
@@ -229,7 +230,7 @@ Run them with `npm run test:nfr` in `backend/` (see 2.1.3); the GitHub Actions w
 
 #### Running the end-to-end tests
 
-The tests in `frontend/app/src/androidTest/java/com/donut/app/e2e/` run the whole app on an emulator against the real backend at `API_BASE_URL` (default `http://10.0.2.2:3000`, the host from the emulator), with no mocks: `ScheduleGameE2ETest`, `InstantMatchE2ETest` and `FriendsE2ETest`. Matchmaking and friend requests need a second player, who has no phone, so the run script creates a test user in the backend's database (`backend/tests/e2e/partner.ts`), passes its access token to the tests, and deletes it, with all its games and friendships, when the tests end.
+The tests in `frontend/app/src/androidTest/java/com/donut/app/e2e/` run the whole app on an emulator against the real backend at `API_BASE_URL` (default `http://10.0.2.2:3000`, the host from the emulator), with no mocks: `ScheduleGameE2ETest`, `InstantMatchE2ETest`, `ScheduledGamePlayersE2ETest` and `FriendsE2ETest`. All but `ScheduleGameE2ETest` need a second player, who has no phone, so the run script creates a test user in the backend's database (`backend/tests/e2e/partner.ts`), passes its access token to the tests, and deletes it, with all its games and friendships, when the tests end.
 
 **Before running them:**
 1. Set up the backend as in the setup guide: Docker running, and `backend/.env` and the root `.env` filled in. Install the backend's packages (`npm install` in `backend/`, Node 22), since the script creates the second player with them, against the database in `backend/.env`.
@@ -247,7 +248,7 @@ If Windows refuses to run the script, allow scripts for the current window with 
 
 The script starts the backend (`docker compose up --build -d`), starts the emulator, builds, installs and opens the app, and then waits. Sign in inside the app, and press Enter once its main screen shows. It then creates the second player, runs every class in `e2e/`, and deletes the second player, whether the tests passed or not. The report is in `frontend/app/build/reports/androidTests/connected/debug/index.html`.
 
-**Run one class by hand** (from Gradle, with the backend and emulator already up): `ScheduleGameE2ETest` needs nothing more. `InstantMatchE2ETest` and `FriendsE2ETest` fail with "No second player" unless they get a second player's token, which lasts an hour:
+**Run one class by hand** (from Gradle, with the backend and emulator already up): `ScheduleGameE2ETest` needs nothing more. `InstantMatchE2ETest`, `ScheduledGamePlayersE2ETest` and `FriendsE2ETest` fail with "No second player" unless they get a second player's token, which lasts an hour:
 
 ```sh
 # macOS / Linux, from the repository root
@@ -267,14 +268,49 @@ cd ..\backend; npx tsx tests/e2e/partner.ts delete $id; cd ..
 
 Android Studio's run button passes no token, so use it only for `ScheduleGameE2ETest`.
 
-#### 4.2.1. Use Case 4: Create a scheduled match (end-to-end)
+#### 4.2.1. Every use case of three features
 
-[`e2e/ScheduleGameE2ETest.kt`] runs the whole app against the real backend at `API_BASE_URL` (default `http://10.0.2.2:3000`, the host from the emulator), with no mocks. The success test creates a game, finds it under My games, then cancels it, so a passing run leaves nothing behind. The failure tests create no game.
+The end-to-end tests cover every use case of three major features: Live matchmaking, Schedule match and Friends (use case numbers as in Requirements_and_Design.md §3.4). Each test leaves nothing behind when it passes: it cancels the games it made and removes the friendships.
 
-**Before running it:**
-1. Start the backend and its database: `docker compose up -d` in the repository root.
-2. Add a Google account to the device (Settings → Passwords & accounts). Running the tests reinstalls the app, which clears any saved session, so the test taps "Sign in with Google" itself. Google signs in on its own when the device has one account that used the app before; otherwise the test taps the first account in Google's account sheet with UiAutomator.
-3. Run it with the other end-to-end tests (see [Running the end-to-end tests](#running-the-end-to-end-tests)), from Android Studio, or with `./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.donut.app.e2e.ScheduleGameE2ETest` in `frontend/`.
+| **Feature** | **Use case** | **Test** |
+| ----------- | ------------ | -------- |
+| Live matchmaking | 5. Initiate live match | [`e2e/InstantMatchE2ETest.kt`]: every test (steps 1–7 in `findMatch_acceptIt_thenCancelTheBookedGame`) |
+| | 6. Leave the matchmaking queue | `InstantMatchE2ETest.leaveQueue_beforeAMatch_isNotMatched` |
+| | 7. View nearby players | `InstantMatchE2ETest.viewNearbyPlayers_whileSearching` |
+| | 8. Accept a match | `InstantMatchE2ETest.findMatch_acceptIt_thenCancelTheBookedGame` |
+| | 9. Decline a match | `InstantMatchE2ETest.findMatch_thenDeclineIt_cancelsItForBothPlayers` |
+| Schedule match | 10. Browse scheduled matches | [`e2e/ScheduledGamePlayersE2ETest.kt`]: `joinAGameFromTheFeed_thenLeaveIt` |
+| | 11. Create a scheduled match | [`e2e/ScheduleGameE2ETest.kt`]: all three tests (4.2.3) |
+| | 12. Join a scheduled match | `ScheduledGamePlayersE2ETest.joinAGameFromTheFeed_thenLeaveIt` |
+| | 13. Leave a scheduled match | `ScheduledGamePlayersE2ETest.joinAGameFromTheFeed_thenLeaveIt` |
+| | 14. Invite a friend to a match | `ScheduledGamePlayersE2ETest.changeTimeAndCourt_inviteAFriend_thenStartTheGame` |
+| | 15. Change a match's time | `ScheduledGamePlayersE2ETest.changeTimeAndCourt_inviteAFriend_thenStartTheGame` |
+| | 16. Change a match's court | `ScheduledGamePlayersE2ETest.changeTimeAndCourt_inviteAFriend_thenStartTheGame` |
+| | 17. Cancel a scheduled match | `ScheduleGameE2ETest.scheduleGame_thenCancelIt`, and `InstantMatchE2ETest` for a booked match |
+| | 18. Start a scheduled match | `ScheduledGamePlayersE2ETest.changeTimeAndCourt_inviteAFriend_thenStartTheGame` |
+| Friends | 30. Send a friend request | [`e2e/FriendsE2ETest.kt`]: `sendFriendRequest_fromAMatchSummary` |
+| | 31. Accept a friend request | `FriendsE2ETest.acceptFriendRequest_thenRemoveTheFriend` |
+| | 32. Decline a friend request | `FriendsE2ETest.declineFriendRequest_removesItWithoutAddingAFriend` |
+| | 33. Remove a friend | `FriendsE2ETest.acceptFriendRequest_thenRemoveTheFriend` |
+| | 34. View friends | Every `FriendsE2ETest` test: requests and friends appear and leave the list live |
+
+The device has one account, so a second player (the *partner*, see [Running the end-to-end tests](#running-the-end-to-end-tests)) acts through the backend's API: it joins the queue, schedules or joins games, and sends friend requests. The tests check what the app shows and also what the backend saved.
+
+#### 4.2.2. Live matchmaking (`InstantMatchE2ETest`)
+
+| **Use case or scenario step** | **Test case steps** |
+| ----------------------------- | ------------------- |
+| UC 5, steps 1–3: pick a format and location, tap "Find a match". | Opens the Play tab, taps "Use my current location", "Singles" and "Find a match". Checks the queue card shows "Finding a match near you" and the backend has the user in the singles queue. |
+| UC 5, steps 4–7: the system matches the players and shows the match. | The partner joins the queue at the same spot. Waits up to 35 s for the match sheet. Checks the backend has one open singles game with both players, both are out of the queue, and the sheet shows the court and the partner. |
+| UC 7: view nearby players. | The partner searches for doubles about 550 m away (never matched with a singles search). Checks the queue card's count goes up by one and the backend agrees, then goes back down when the partner leaves. |
+| UC 8: accept a match. | Taps "Accept" and checks "Waiting for *partner* to accept." and that the backend saved the answer. The partner accepts. Checks the open sheet shows "Everyone accepted. See you on court." without a refresh, and the game is booked. |
+| UC 17 (booked match): cancel it. | Taps "Go to game", then "Cancel game", and confirms. Checks the game is cancelled for the partner too. |
+| UC 9: decline a match. | Taps "Decline". Checks the sheet closes, the game is cancelled for both, and the user is back on "Find a match", not in the queue. |
+| UC 6 / failure 4b: leave the queue first. | Taps "Leave queue". The partner joins at the same spot, and a matchmaking run goes by. Checks no match was made and the partner is still searching. |
+
+#### 4.2.3. Schedule match: Use Case 4, Create a scheduled match (`ScheduleGameE2ETest`)
+
+[`e2e/ScheduleGameE2ETest.kt`] runs the whole app against the real backend at `API_BASE_URL` (default `http://10.0.2.2:3000`, the host from the emulator), with no mocks. The success test creates a game, finds it under My games, then cancels it, so a passing run leaves nothing behind. The failure tests create no game. It needs no second player.
 
 | **Scenario Steps** | **Test Case Steps** |
 | ------------------ | ------------------- |
@@ -282,14 +318,41 @@ Android Studio's run button passes no token, so use it only for `ScheduleGameE2E
 | 2. The user picks the format and the start date and time. | Taps "Singles". Taps "Pick a date and time", then "Next" and "OK" to keep the default, one hour from now. Reads the start time the button now shows. |
 | 3. The user opens the court picker and taps a court. | Taps "Pick a court", waits for the courts to load from the backend, taps the first one and checks its name shows on the button. |
 | 4. The user submits the form. | Taps "Schedule game". |
-| 5. The system validates the game and creates it with the user on team 1. | The backend creates the game (`POST /games`); the test checks the result in the next step. |
+| 5. The system validates the game and creates it with the user on team 1. | The backend creates the game; the test checks the result in the next step. |
 | 6. The app shows the new game. | Checks the game screen opens with the start time, the court and "Singles". Goes back, opens "My games", refreshes and checks a game with that start time is listed. |
-| *(cleanup, Cancel a scheduled match)* | Opens the game, taps "Cancel game" and confirms in the "Cancel this game?" dialog. Back on the list, refreshes "My games" and checks the game is gone (`DELETE /games`). |
+| *(cleanup, Use Case 17: Cancel a scheduled match)* | Opens the game, taps "Cancel game" and confirms in the "Cancel this game?" dialog. Back on the list, refreshes "My games" and checks the game is gone. |
 
 | **Failure Scenario** | **Test Case Steps** |
 | -------------------- | ------------------- |
 | The form isn't complete (`incompleteForm_cantBeSubmitted`). | Opens the form and checks "Schedule game" is disabled; picks a start time and checks it is still disabled without a court. |
 | 2a. The start time isn't in the future (`startTimeInThePast_isRejected`). | Picks today an hour ago on the time picker, and a court. Taps "Schedule game" and checks the form shows "Pick a start time in the future." and stays open. Skipped after 11 PM, when the picker opens on tomorrow. |
+
+The other failure scenarios of Use Case 4 can't be caused from the UI against a real backend, so [`feature/creategame/CreateGameViewModelTest.kt`] covers them with a fake backend: courts that fail to load and Retry, `404 COURT_NOT_FOUND` showing "Court not found" with the form kept, and the server being unreachable, then a retry that creates the game.
+
+#### 4.2.4. Schedule match: the other players' use cases (`ScheduledGamePlayersE2ETest`)
+
+The games start tomorrow at a random odd minute, so their cards are easy to find among the account's other games.
+
+| **Use case** | **Test case steps** |
+| ------------ | ------------------- |
+| UC 10: browse scheduled matches. | The partner schedules a singles game tomorrow at 11. The user opens Games, then Feed, refreshes, scrolls to the game's card by its start time and opens it. Checks the game screen shows the start time and the partner. |
+| UC 12: join a scheduled match. | Taps "Join team 2". Checks "Leave game" shows, and the backend has the user on team 2 and the game booked. |
+| UC 13: leave a scheduled match. | Taps "Leave game" and "Leave" in the dialog. Checks "Join team 2" shows again, and the backend has the game open without the user. |
+| UC 15: change a match's time. | The user has a singles game tomorrow at 10 and the partner as a friend. Opens it from My games, taps "Change time", "Next", picks 2 PM and "OK". Checks the screen and the backend show the new time. |
+| UC 16: change a match's court. | Taps "Change court", picks a court that isn't the game's and "Select court". Checks the screen and the backend show the new court. |
+| UC 14: invite a friend to a match. | Taps "Invite friends", checks the partner is listed, and taps "Invite". Checks "Invited" shows and, since the partner has no device, "They have notifications off, so let them know yourself." |
+| UC 18: start a scheduled match. | The partner joins from the invite. Checks the open game screen shows "Start now" without a refresh. Taps it and confirms. Checks "Report final score" shows and the backend has the game in progress. |
+
+#### 4.2.5. Friends (`FriendsE2ETest`)
+
+| **Use case** | **Test case steps** |
+| ------------ | ------------------- |
+| UC 34: view friends. | Opens Profile, then Friends. Checks the partner isn't listed. Every step below checks the list changes live, without a refresh. |
+| UC 31: accept a friend request. | The partner sends a request. Checks it shows with "Wants to be your friend". Taps "Accept". Checks the partner moves to the friends list with a Remove button, and the backend has the friendship for both. |
+| UC 33: remove a friend. | Taps "Remove" for the partner. Checks they leave the list and the backend has no friendship either way. |
+| UC 32: decline a friend request. | The partner sends a request. Taps "Decline". Checks it leaves the list, and the backend has no request or friendship either way. |
+| UC 30: send a friend request. | The user and the partner play two singles games through the API, one won by each, so both ratings end near where they started. Opens Profile, then History, and the latest game against the partner. On the match summary, taps "Add friend". Checks the button shows "Requested" and the partner has the request. |
+| The partner withdraws a request before the user answers. | The partner sends a request and withdraws it. Checks it leaves the list and no friendship is made. |
 
 - **Test Logs** (Pixel 9 emulator, Android 16):
   ```
@@ -302,10 +365,9 @@ Android Studio's run button passes no token, so use it only for `ScheduleGameE2E
     scheduleGame_thenCancelIt         9.2 s
     startTimeInThePast_isRejected     5.5 s
   ```
+  TODO: replace with the log of a full `run-frontend-e2e-tests` run, which includes `InstantMatchE2ETest`, `ScheduledGamePlayersE2ETest` and `FriendsE2ETest`.
 
-The other failure scenarios of Use Case 4 can't be caused from the UI against a real backend, so [`feature/creategame/CreateGameViewModelTest.kt`] covers them with a fake backend: courts that fail to load and Retry, `404 COURT_NOT_FOUND` showing "Court not found" with the form kept, and the server being unreachable, then a retry that creates the game.
-
-#### 4.2.2. Screen tests
+#### 4.2.6. Screen tests
 
 These render one screen with injected data, with no backend or signed-in account:
 
@@ -314,6 +376,9 @@ These render one screen with injected data, with no backend or signed-in account
 
 <!-- Links to the files at the commit in 2.1.2 -->
 [`e2e/ScheduleGameE2ETest.kt`]: https://github.com/donut-cpen321/donut/blob/main/frontend/app/src/androidTest/java/com/donut/app/e2e/ScheduleGameE2ETest.kt
+[`e2e/ScheduledGamePlayersE2ETest.kt`]: https://github.com/donut-cpen321/donut/blob/main/frontend/app/src/androidTest/java/com/donut/app/e2e/ScheduledGamePlayersE2ETest.kt
+[`e2e/InstantMatchE2ETest.kt`]: https://github.com/donut-cpen321/donut/blob/main/frontend/app/src/androidTest/java/com/donut/app/e2e/InstantMatchE2ETest.kt
+[`e2e/FriendsE2ETest.kt`]: https://github.com/donut-cpen321/donut/blob/main/frontend/app/src/androidTest/java/com/donut/app/e2e/FriendsE2ETest.kt
 [`feature/creategame/CreateGameViewModelTest.kt`]: https://github.com/donut-cpen321/donut/blob/main/frontend/app/src/test/java/com/donut/app/feature/creategame/CreateGameViewModelTest.kt
 [`feature/leaderboard/LeaderboardScreenTest.kt`]: https://github.com/donut-cpen321/donut/blob/02f2de91c412b27b311012c21d6f83189db734ce/frontend/app/src/androidTest/java/com/donut/app/feature/leaderboard/LeaderboardScreenTest.kt
 [`feature/tournamentdetail/TournamentDetailScreenTest.kt`]: https://github.com/donut-cpen321/donut/blob/02f2de91c412b27b311012c21d6f83189db734ce/frontend/app/src/androidTest/java/com/donut/app/feature/tournamentdetail/TournamentDetailScreenTest.kt

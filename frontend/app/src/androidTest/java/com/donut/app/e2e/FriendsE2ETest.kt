@@ -33,8 +33,8 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * End-to-end test of every Friends use case: 29 (send a friend request), 30 (accept one), 31 (decline one), 32 (remove
- * a friend) and 33 (view friends). It runs the whole app against the real backend at API_BASE_URL, with no mocks.
+ * End-to-end test of every Friends use case: 30 (send a friend request), 31 (accept one), 32 (decline one), 33 (remove
+ * a friend) and 34 (view friends). It runs the whole app against the real backend at API_BASE_URL, with no mocks.
  *
  * The other side of a friendship needs a second player, and the device has one, so a test user (the partner) acts
  * through the backend's API. See [Backend] for how the partner is made. The app only sends requests from a finished
@@ -85,7 +85,7 @@ class FriendsE2ETest {
         app.waitForText("Wants to be your friend")
         assertTrue(partner.id in me.incomingRequestIds())
 
-        // Use Case 30: the user accepts it, and the partner moves from the requests to the friends list
+        // Use Case 31: the user accepts it, and the partner moves from the requests to the friends list
         composeRule.onNode(button("Accept")).performClick()
         val remove = removeButtonFor(partner.name)
         app.waitFor(remove)
@@ -93,7 +93,7 @@ class FriendsE2ETest {
         assertTrue("The backend has no friendship for the user", partner.id in me.friendIds())
         assertTrue("The backend has no friendship for the partner", me.id in partner.friendIds())
 
-        // Use Case 32: the user removes the friend, and they leave the list for both of them
+        // Use Case 33: the user removes the friend, and they leave the list for both of them
         composeRule.onNode(remove).performScrollTo().performClick()
         app.waitForGone(remove)
         app.waitForTextGone(partner.name)
@@ -102,7 +102,7 @@ class FriendsE2ETest {
         assertFalse(partner.id in me.incomingRequestIds())
     }
 
-    // Use Case 31: the user declines a request, and no friendship is made for either of them
+    // Use Case 32: the user declines a request, and no friendship is made for either of them
     @Test
     fun declineFriendRequest_removesItWithoutAddingAFriend() {
         openFriendsTab()
@@ -117,7 +117,7 @@ class FriendsE2ETest {
         assertFalse(partner.id in me.friendIds())
     }
 
-    // Use Case 29: after playing the partner, the user sends them a request from the match summary. The app only
+    // Use Case 30: after playing the partner, the user sends them a request from the match summary. The app only
     // sends requests from there. The two play twice, once won by each, so their ratings end about where they started
     @Test
     fun sendFriendRequest_fromAMatchSummary() {
