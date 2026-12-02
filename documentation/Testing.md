@@ -354,18 +354,30 @@ The games start tomorrow at a random odd minute, so their cards are easy to find
 | UC 30: send a friend request. | The user and the partner play two singles games through the API, one won by each, so both ratings end near where they started. Opens Profile, then History, and the latest game against the partner. On the match summary, taps "Add friend". Checks the button shows "Requested" and the partner has the request. |
 | The partner withdraws a request before the user answers. | The partner sends a request and withdraws it. Checks it leaves the list and no friendship is made. |
 
-- **Test Logs** (Pixel 9 emulator, Android 16):
+- **Test Logs** (`.\scripts\run-frontend-e2e-tests.ps1`, Pixel 9 emulator, Android 16, Dec 1, 2026):
   ```
-  $ ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.donut.app.e2e.ScheduleGameE2ETest
-  Starting 3 tests on Pixel_9(AVD) - 16
-  Finished 3 tests on Pixel_9(AVD) - 16
+  Starting 14 tests on Pixel_9(AVD) - 16
+  Finished 14 tests on Pixel_9(AVD) - 16  (105 s)
 
-  com.donut.app.e2e.ScheduleGameE2ETest  tests="3" failures="0" errors="0" skipped="0"
-    incompleteForm_cantBeSubmitted   10.4 s
-    scheduleGame_thenCancelIt         9.2 s
-    startTimeInThePast_isRejected     5.5 s
+  com.donut.app.e2e.FriendsE2ETest                 tests="4" failures="0" errors="0" skipped="0"
+    withdrawnFriendRequest_disappearsWithoutAddingAFriend   4.2 s
+    declineFriendRequest_removesItWithoutAddingAFriend      3.2 s
+    sendFriendRequest_fromAMatchSummary                     2.9 s
+    acceptFriendRequest_thenRemoveTheFriend                 2.3 s
+  com.donut.app.e2e.InstantMatchE2ETest            tests="4" failures="0" errors="0" skipped="0"
+    viewNearbyPlayers_whileSearching                        8.7 s
+    leaveQueue_beforeAMatch_isNotMatched                   16.3 s
+    findMatch_acceptIt_thenCancelTheBookedGame             14.3 s
+    findMatch_thenDeclineIt_cancelsItForBothPlayers         8.8 s
+  com.donut.app.e2e.ScheduledGamePlayersE2ETest    tests="2" failures="0" errors="0" skipped="0"
+    joinAGameFromTheFeed_thenLeaveIt                        4.6 s
+    changeTimeAndCourt_inviteAFriend_thenStartTheGame       8.1 s
+  com.donut.app.e2e.ScheduleGameE2ETest            tests="3" failures="0" errors="0" skipped="0"
+    incompleteForm_cantBeSubmitted                          4.1 s
+    scheduleGame_thenCancelIt                               7.5 s
+    startTimeInThePast_isRejected                          19.1 s
+  com.donut.app.ExampleInstrumentedTest            tests="1" failures="0" errors="0" skipped="0"
   ```
-  TODO: replace with the log of a full `run-frontend-e2e-tests` run, which includes `InstantMatchE2ETest`, `ScheduledGamePlayersE2ETest` and `FriendsE2ETest`.
 
 #### 4.2.6. Screen tests
 
