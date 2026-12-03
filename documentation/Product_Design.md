@@ -126,8 +126,6 @@ The tennis parameters are:
 | --- | --- | --- | --- |
 | `250 / (N + 5)^0.4` (≈131 new, ≈85 after 10 games, ≈39 after 100) | 6 | 0.0025 | 1.5 |
 
-The code also holds the parameters for when other sports are added: badminton `K = 32`, `α = 15`, `β = 0.005`, `λ = 0.5`; pickleball `K = 120` for a player's first 8 games and `60` after, `α = 8`, `β = 0.0025`, `λ = 1`.
-
 Players can be listed in any order; each player's `team` decides which side they are on.
 
 A game is rejected, and no rating changes, if:

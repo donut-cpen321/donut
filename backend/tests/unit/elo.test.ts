@@ -1,6 +1,6 @@
 import { Format } from '../../src/generated/prisma/enums';
 import { calculateELOChange, calculateKFactor } from '../../src/ranking/elo';
-import { GameInfo, PlayerInfo, RoundScore, Sport } from '../../src/ranking/ranking.types';
+import { GameInfo, PlayerInfo, RoundScore } from '../../src/ranking/ranking.types';
 
 // Singles lineup: player-a on team 1, player-b on team 2. Both are new players unless games played are given
 function singlesPlayers(ratingA: number, ratingB: number, gamesA = 0, gamesB = 0): PlayerInfo[] {
@@ -24,12 +24,12 @@ function doublesPlayers(
   ];
 }
 
-function singlesGame(scores: RoundScore[], sport: Sport = 'TENNIS'): GameInfo {
-  return { sport, format: Format.SINGLES, scores };
+function singlesGame(scores: RoundScore[]): GameInfo {
+  return { format: Format.SINGLES, scores };
 }
 
-function doublesGame(scores: RoundScore[], sport: Sport = 'TENNIS'): GameInfo {
-  return { sport, format: Format.DOUBLES, scores };
+function doublesGame(scores: RoundScore[]): GameInfo {
+  return { format: Format.DOUBLES, scores };
 }
 
 // Function calculateELOChange
@@ -397,44 +397,24 @@ describe('Unit: calculateKFactor', () => {
     [10, 84.6259398665],
     [100, 38.8565545862],
   ])('Tennis K after %i games', (gamesPlayed, expected) => {
-    expect(calculateKFactor('TENNIS', gamesPlayed)).toBeCloseTo(expected, 8);
+    expect(calculateKFactor(gamesPlayed)).toBeCloseTo(expected, 8);
   });
 
   // Input: tennis players with more and more games
   // Expected behavior: K never grows as a player plays more
   // Expected output: each K is below the previous one
   test('Tennis K decreases with games played', () => {
-    const ks = [0, 1, 5, 20, 50, 200].map((games) => calculateKFactor('TENNIS', games));
+    const ks = [0, 1, 5, 20, 50, 200].map((games) => calculateKFactor(games));
     ks.slice(1).forEach((k, index) => {
       expect(k).toBeLessThan(ks.at(index) ?? -Infinity);
     });
-  });
-
-  // Input: badminton players with 0, 8 and 500 rated games
-  // Expected behavior: badminton uses a fixed K
-  // Expected output: 32 every time
-  test.each([0, 8, 500])('Badminton K after %i games is 32', (gamesPlayed) => {
-    expect(calculateKFactor('BADMINTON', gamesPlayed)).toBe(32);
-  });
-
-  // Input: pickleball players around the end of the 8-game placement period
-  // Expected behavior: K is doubled to 120 for the first 8 games (0 to 7 played), then 60
-  // Expected output: 120 for 0 and 7 games, 60 for 8, 9 and 100 games
-  test.each([
-    [0, 120],
-    [7, 120],
-    [8, 60],
-    [9, 60],
-    [100, 60],
-  ])('Pickleball K after %i games is %i', (gamesPlayed, expected) => {
-    expect(calculateKFactor('PICKLEBALL', gamesPlayed)).toBe(expected);
   });
 
   // Input: a negative, decimal, NaN or infinite games-played count
   // Expected behavior: rejected instead of producing a meaningless K
   // Expected output: throws "Games played must be a non-negative integer"
   test.each([-1, 2.5, NaN, Infinity])('Games played of %p throws', (gamesPlayed) => {
-    expect(() => calculateKFactor('TENNIS', gamesPlayed)).toThrow('Games played must be a non-negative integer');
+    expect(() => calculateKFactor(gamesPlayed)).toThrow('Games played must be a non-negative integer');
   });
 });
 
@@ -464,63 +444,6 @@ describe('Unit: calculateELOChange — K from games played', () => {
     expect(gain(0)).toBeGreaterThan(gain(10));
     expect(gain(10)).toBeGreaterThan(gain(100));
     expect(gain(10)).toBeCloseTo(84.6259398665 * 0.5 + 7.5, 5);
-  });
-
-  // Input: 1600-rated A vs 1500-rated B in badminton singles, A wins 21-15, 21-18
-  // Expected behavior: matches the worked example in the design note (K = 32, α = 15, β = 0.005, λ = 0.5)
-  // Expected output: A gains 12.55, B loses 12.55
-  test('Badminton singles matches the worked example', () => {
-    const [changeA, changeB] = calculateELOChange(
-      singlesPlayers(1600, 1500),
-      singlesGame([[21, 15], [21, 18]], 'BADMINTON'),
-    );
-
-    expect(changeA?.ratingAfter).toBeCloseTo(1600 + 12.5520413269, 5);
-    expect(changeB?.ratingAfter).toBeCloseTo(1500 - 12.5520413269, 5);
-  });
-
-  // Input: team 1 (1650, 1550) vs team 2 (1480, 1520) in badminton doubles, team 2 wins 2 games to 1
-  // Expected behavior: matches the doubles worked example in the design note
-  // Expected output: team 1 players lose 12.22, team 2 players gain 12.22
-  test('Badminton doubles matches the worked example', () => {
-    const [a1, a2, b1, b2] = calculateELOChange(
-      doublesPlayers(1650, 1550, 1480, 1520),
-      doublesGame([[19, 21], [21, 17], [18, 21]], 'BADMINTON'),
-    );
-
-    expect(a1?.ratingAfter).toBeCloseTo(1650 - 12.2239793366, 5);
-    expect(a2?.ratingAfter).toBeCloseTo(1550 - 12.2239793366, 5);
-    expect(b1?.ratingAfter).toBeCloseTo(1480 + 12.2239793366, 5);
-    expect(b2?.ratingAfter).toBeCloseTo(1520 + 12.2239793366, 5);
-  });
-
-  // Input: two 1500-rated pickleball players, A wins 11-7, 11-9 (margin +6, λ = 1), with 7 and with 8 games played each
-  // Expected behavior: at 7 games both are still in placement (K = 120); at 8 games K drops to 60
-  // Expected output: Δ = 120 * 0.5 + 6 = 66 at 7 games, 60 * 0.5 + 6 = 36 at 8 games
-  test.each([
-    [7, 66],
-    [8, 36],
-  ])('Pickleball, both players with %i games, winner gains %i', (games, expected) => {
-    const [changeA, changeB] = calculateELOChange(
-      singlesPlayers(1500, 1500, games, games),
-      singlesGame([[11, 7], [11, 9]], 'PICKLEBALL'),
-    );
-
-    expect(changeA?.ratingAfter).toBeCloseTo(1500 + expected, 8);
-    expect(changeB?.ratingAfter).toBeCloseTo(1500 - expected, 8);
-  });
-
-  // Input: the same pickleball game, A has 7 games (placement) and B has 8 games
-  // Expected behavior: only A gets the doubled K
-  // Expected output: A gains 66, B loses 36
-  test('Pickleball, placement K only applies to the player still in placement', () => {
-    const [changeA, changeB] = calculateELOChange(
-      singlesPlayers(1500, 1500, 7, 8),
-      singlesGame([[11, 7], [11, 9]], 'PICKLEBALL'),
-    );
-
-    expect(changeA?.ratingAfter).toBeCloseTo(1566, 8);
-    expect(changeB?.ratingAfter).toBeCloseTo(1464, 8);
   });
 
   // Input: four 1500-rated tennis players with 0, 100, 10 and 8 games, team 1 wins 6-4, 6-4

@@ -2,7 +2,7 @@
 import { AppError, commonErrors } from "../errors";
 import { Format, Prisma } from "../generated/prisma/client";
 import { calculateELOChange } from "./elo";
-import { PlayerInfo, RatingChange, RoundScore, Sport } from "./ranking.types";
+import { PlayerInfo, RatingChange, RoundScore } from "./ranking.types";
 import {
   fetchGamePlayerRatingsForUpdate,
   fetchLeaderboard,
@@ -13,14 +13,14 @@ import {
 } from "./ratings.repository";
 import { PlayerStats, summarizePlayerStats } from "./stats";
 
-// Every game is tennis for now; games have no sport column
-export const GAME_SPORT: Sport = "TENNIS";
+// Every game is tennis; the stats response still names the sport for the app
+export const GAME_SPORT = "TENNIS";
 
 export type LeaderboardEntry = LeaderboardUser & { rank: number };
 
 export type PlayerStatsResponse = PlayerStats & {
   user: LeaderboardEntry;
-  sport: Sport;
+  sport: typeof GAME_SPORT;
 };
 
 // Thrown when a game can't be rated because its teams are not full
@@ -81,7 +81,6 @@ export async function applyGameResult(
   }
 
   const changes = calculateELOChange(eloPlayers, {
-    sport: GAME_SPORT,
     format,
     scores: rounds,
   });

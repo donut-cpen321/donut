@@ -29,6 +29,7 @@
 | Nov 20, 2026 | 3.1, 3.2, 3.3, 3.4, 3.5, 4.1, 4.3, 4.5, 4.6 | Removed Google Calendar and Edit profile (not built). Failure scenarios say what the user sees. Added `GET /user/:userId/photo`. Diagrams matched to the code, plus a Join a scheduled match diagram. Check-in replaced by "Start now" (Use Case 2, Start a scheduled match); players opt out by leaving or cancelling. Courts moved out of Users into their own component. Restored the score confirmation and `GET /matchmaking/events` text lost in a merge. |
 | Nov 20, 2026 | 3.1, 3.2, 3.4, 4.1, 4.2 | Equipment tracking: players choose the equipment they use in a game (`PUT /games/equipment`, use case 38), starting with their default items, and each item counts the games and hours it was used. |
 | Dec 1, 2026 | 3.2–3.5, 3.7, 4.1, 4.5–4.7, 5 | CP3 feedback. Split *Submit final score* and *Confirm final score* into separate use cases (19 and 20; later use cases move up by one), and Use Case 3 is now *Confirm final score*. The use case diagram links every use case that sends a Firebase notification to Firebase. The formal use cases no longer name APIs, status codes or implementation details. Each NFR number is justified. Added the Live updates and Change events components. The dependency diagram has no interface labels and no two-way arrows, since the backend's import cycles were removed. Updated every diagram in its existing style, with no nested blocks in the sequence diagrams. 4.7 says how each NFR is checked automatically, and the new section 5 says how they were tested. |
+| Dec 2, 2026 | 4.1 | Removed the leftover badminton and pickleball Elo parameters; `calculateKFactor` now takes only the games played. |
 
 ---
 
@@ -377,7 +378,7 @@ Every route except `POST /user/login`, `POST /user/refresh` and `POST /user/logo
     - **Interfaces**:
         1. `RatingChange[] applyGameResult(tx, gameId, format, rounds)` - In
             - **Purpose**: Called by Games in the final-score transaction: locks the players' ratings, counts each player's rated games (`game_users` rows with `ratingAfter` set), calculates and saves the changes, and records each rating before and after. Throws if a team isn't full, which rolls everything back.
-        2. `RatingChange[] calculateELOChange(players, game)`, `number calculateKFactor(sport, gamesPlayed)` - In
+        2. `RatingChange[] calculateELOChange(players, game)`, `number calculateKFactor(gamesPlayed)` - In
             - **Purpose**: The pure ELO calculation. Each player's K comes from their own number of rated games, so new players move faster (tennis `K = 250 / (gamesPlayed + 5)^0.4`; see Product_Design.md §7.2).
         3. `GET /leaderboard` with optional `limit` (1–100, default 50) → `{ leaderboard, me }` - E
             - **Purpose**: The top players and the caller's entry, each `{ rank, id, username, name, rating }`. Ranked by full rating, ties by username.

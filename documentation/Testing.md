@@ -26,6 +26,7 @@
 | 11-20-2026        | 2.1.2, 2.1.1, 3, 4    | Tests now run at `02f2de9`, the current `main`, which includes the live update, failure path and equipment tests; links point at that commit and the renamed app package. |
 | 12-01-2026        | 4.2                   | Added how to run the end-to-end tests, on macOS/Linux and on Windows, including the second player that `InstantMatchE2ETest` and `FriendsE2ETest` need. |
 | 12-01-2026        | 4.2                   | The end-to-end tests now cover every use case of Live matchmaking, Schedule match and Friends: added `ScheduledGamePlayersE2ETest`, the nearby players test, and the decline and send friend request tests. 4.2.1 maps each use case to its test. |
+| 12-02-2026        | 2.1.1, 2.4            | Removed the badminton and pickleball tests from `elo.test.ts` along with the parameters themselves; the app rates tennis only. |
 
 ---
 
@@ -149,7 +150,7 @@ Without mocks, the tests can only reach what a real client can make the server d
 | `users/helpers/validateToken.ts`, `users/users.service.ts` (54–93), `users/users.repository.ts` (29, 41, 77), `users/users.controller.ts` (35–36) | Signing in needs an ID token Google signed for this app, which a test can't make. The no-mock tests check that other tokens are rejected. |
 | `external/fcm.ts`, `external/weather.ts`, `users/users.repository.ts` (167), `users/users.service.ts` (195) | The tests don't send real push notifications or call OpenWeather (no credentials in CI, and they would depend on outside services), so FCM is off and forecasts are skipped. |
 | `errors.ts`, `jobs/*.job.ts` (19), `auth/auth.repository.ts` (56), `auth/tokens.ts` (16), `ranking/ratings.repository.ts` (189–203) | Failures the database or the configuration would have to make on purpose: database errors a request can't cause (a lost connection), a job run that throws, a missing `JWT_SECRET`, and unrated rows the query already filters out. |
-| `ranking/elo.ts`, `ranking/ranking.service.ts`, `ranking/stats.ts`, `tournaments/bracket.ts` | Doubles and the badminton and pickleball parameters (every game is tennis singles or doubles, and the no-mock flows play singles), and input checks the routes' validation already rejects. Unit tested in `tests/unit/`. |
+| `ranking/elo.ts`, `ranking/ranking.service.ts`, `ranking/stats.ts`, `tournaments/bracket.ts` | Doubles (the no-mock flows play singles), and input checks the routes' validation already rejects. Unit tested in `tests/unit/`. |
 | `games/*`, `tournaments/*` (except `bracket.ts`), `friends/*`, `matchmaking/*`, `users/users.service.ts` (123), `events/eventStreams.ts`, `live/live.ts` | Every rejection and edge case of every route would need its own no-mock test; the no-mock tests cover each route's main path and its most important rejections, and the mocked tests cover the rest. This includes races (two players scoring or starting one game at once), the game and friends event streams, and failed pushes. |
 
 ---
