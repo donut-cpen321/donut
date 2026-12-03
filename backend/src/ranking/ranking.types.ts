@@ -3,9 +3,6 @@ import { Format } from '../generated/prisma/client';
 
 export type RoundScore = [number, number];   // [team 1 score, team 2 score]
 
-// Sports with Elo parameters. The app only plays tennis for now, so games have no sport column
-export type Sport = 'TENNIS' | 'BADMINTON' | 'PICKLEBALL';
-
 export interface PlayerInfo {
     userId: string;
     team: 1 | 2;
@@ -14,7 +11,6 @@ export interface PlayerInfo {
 }
 
 export interface GameInfo {
-    sport: Sport;
     format: Format;
     scores: RoundScore[];
 }

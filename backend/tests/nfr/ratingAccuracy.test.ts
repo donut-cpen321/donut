@@ -119,7 +119,7 @@ function simulate(games: number, trueLevel: (index: number, random: () => number
           { userId: "new", team: 1, rating, gamesPlayed: played },
           { userId: "established", team: 2, rating: opponent, gamesPlayed: ESTABLISHED_GAMES_PLAYED },
         ],
-        { sport: "TENNIS", format: "SINGLES", scores },
+        { format: "SINGLES", scores },
       );
       rating = newPlayer?.ratingAfter ?? Number.NaN;
     }
